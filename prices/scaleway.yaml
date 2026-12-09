@@ -1,0 +1,52 @@
+# Scaleway list prices for scenario F (`olf_bench._cost`), VAT excluded.
+# Read on the provider's pages on read_on; re-read them before a run and update read_on.
+# The pages show PAR-1; Scaleway prices every AZ but FR-PAR-3 alike, so nl-ams-1 is assumed to match.
+# Scaleway raises these on 2027-01-01 (blog post below): per_hour_2027 gives the new price.
+# Swap each per_hour for per_hour_2027 for a run in 2027.
+provider: scaleway
+region: nl-ams
+currency: EUR
+read_on: 2026-12-09
+hours_per_month: 730
+sources:
+  instances: https://www.scaleway.com/en/pricing/virtual-instances/
+  kapsule: https://www.scaleway.com/en/pricing/containers/
+  storage: https://www.scaleway.com/en/pricing/storage/
+  network: https://www.scaleway.com/en/pricing/network/
+  price_change_2027: https://www.scaleway.com/en/blog/navigating-the-hardware-supercycle-and-impact-on-scaleway-pricing/
+
+# Kapsule mutualized control plane (what olf creates: no type set): free, no SLA.
+# Dedicated-4 is 0.11/h, Dedicated-8 0.18/h, Dedicated-16 0.35/h, with a 30-day commitment.
+control_plane: {per_hour: 0.0, plan: mutualized}
+
+# Keys are node.kubernetes.io/instance-type values, matched without case.
+instances:
+  DEV1-L: {per_hour: 0.04284, per_hour_2027: 0.047767, vcpu: 4, memory_gib: 8, note: shared vCPU}
+  DEV1-XL: {per_hour: 0.06508, per_hour_2027: 0.07256, vcpu: 4, memory_gib: 12, note: shared vCPU, olf default}
+  GP1-XS: {per_hour: 0.09282, per_hour_2027: 0.103494, vcpu: 4, memory_gib: 16}
+  GP1-S: {per_hour: 0.19074, per_hour_2027: 0.212675, vcpu: 8, memory_gib: 32}
+  GP1-M: {per_hour: 0.38352, per_hour_2027: 0.427625, vcpu: 16, memory_gib: 64}
+  POP2-4C-16G: {per_hour: 0.147, per_hour_2027: 0.153615, vcpu: 4, memory_gib: 16}
+  POP2-8C-32G: {per_hour: 0.29, per_hour_2027: 0.30305, vcpu: 8, memory_gib: 32}
+  POP2-16C-64G: {per_hour: 0.59, per_hour_2027: 0.61655, vcpu: 16, memory_gib: 64}
+  POP2-HM-4C-32G: {per_hour: 0.206, vcpu: 4, memory_gib: 32}
+  POP2-HM-8C-64G: {per_hour: 0.412, vcpu: 8, memory_gib: 64}
+  POP2-HM-16C-128G: {per_hour: 0.824, vcpu: 16, memory_gib: 128}
+  POP2-HC-16C-32G: {per_hour: 0.4256, vcpu: 16, memory_gib: 32}
+
+# Block Storage (SBS) by Kapsule StorageClass name. 5K IOPS is 0.000130/GB/h, 15K IOPS 0.000177/GB/h.
+# scw-bssd is the legacy class name; it is priced as 5K IOPS here, which the pages do not confirm.
+block_storage:
+  sbs-default: {per_gb_month: 0.0949}
+  sbs-default-retain: {per_gb_month: 0.0949}
+  sbs-5k: {per_gb_month: 0.0949}
+  sbs-15k: {per_gb_month: 0.1292}
+  scw-bssd: {per_gb_month: 0.0949}
+  scw-bssd-retain: {per_gb_month: 0.0949}
+
+# LB-S, plus its IPv4 (0.005/h). Only a profile with a public base_domain gets one.
+load_balancer: {per_hour: 0.028, per_hour_2027: 0.0324}
+
+# Object Storage Standard Multi-AZ, 0.000022/GB/h. Requests, ingress and in-region traffic are included;
+# egress past 75 GB/month is 0.01/GB, and the benchmark has none.
+object_storage: {per_gb_month: 0.01606, class: standard multi-AZ}

@@ -288,6 +288,84 @@ def parquet_project_command(
     log.info(f"{expected['silver']} written to {output}")
 
 
+@app.command("cloud-cost-project")
+def cloud_cost_project_command(
+    corpus: Path = typer.Option(  # noqa: B008
+        ..., "--corpus", help="The delivery manifest scripts/stage_parquet_corpus.py wrote."
+    ),
+    profile: Path = typer.Option(  # noqa: B008
+        ..., "--profile", help="The cloud openlakeforge.yaml to deploy with (provider, region, sizing, registry)."
+    ),
+    output: Path = typer.Option(..., "--output", help="Project root to write; replaced if it exists."),  # noqa: B008
+) -> None:
+    """Write scenario F's project: the large-Parquet layers over a corpus dropped in the stage's Bronze bucket."""
+    import json
+
+    from olf_bench._parquet_project import generate_dropped
+
+    expected = generate_dropped(
+        output, corpus=json.loads(corpus.read_text(encoding="utf-8")), profile=profile.resolve()
+    )
+    log.info(f"{expected['files']} files, {expected['corpus_bytes'] / 1e12:.3f} TB: project written to {output}")
+
+
+@app.command("cloud-cost")
+def cloud_cost_command(
+    provider: str = typer.Option(..., "--provider", help="The deployed stage's cloud: scaleway or ovhcloud."),
+    window_seconds: int = typer.Option(3600, "--window-seconds", min=60, help="Length of the priced window."),
+    idle_before_seconds: int = typer.Option(
+        600, "--idle-before-seconds", min=0, help="Idle time before the ETL, which gives the hourly rate idle."
+    ),
+    sample_interval: float = typer.Option(15.0, "--sample-interval", help="Seconds between inventory samples."),
+    job_timeout_seconds: int = typer.Option(14400, "--job-timeout-seconds", help="Limit for the ETL's product job."),
+    prices: Path | None = typer.Option(  # noqa: B008
+        None, "--prices", help="Price catalog; defaults to prices/<provider>.yaml."
+    ),
+    output: str = typer.Option("", "--output", help=_OUTPUT_HELP),
+    project_root: str = typer.Option(
+        "", "--project-root", help="The project cloud-cost-project wrote, deployed; defaults to the current directory."
+    ),
+) -> None:
+    """Scenario F: one priced hour of a deployed cloud stage, with one ETL over the dropped corpus inside it."""
+    import json
+
+    import olf_bench as bench
+    from olf_bench._cost import PriceCatalog, catalog_for
+
+    if provider not in ("scaleway", "ovhcloud"):
+        raise typer.Exit(code=fail("--provider must be scaleway or ovhcloud."))
+    root = Path(project_root or ".").resolve()
+    expected_path = root / "expected.json"
+    if not expected_path.is_file():
+        raise typer.Exit(code=fail(f"{expected_path} is missing; write the project with cloud-cost-project."))
+    expected = json.loads(expected_path.read_text(encoding="utf-8"))
+    catalog = PriceCatalog.load(prices) if prices else catalog_for(provider)
+    if catalog.provider != provider:
+        raise typer.Exit(code=fail(f"the price catalog is for {catalog.provider}, not {provider}."))
+    _run(
+        f"cloud-cost-{provider}",
+        str(root),
+        "",
+        output,
+        lambda record, target, session: bench.cloud_cost(
+            record,
+            target,
+            session=session,
+            expected=expected,
+            catalog=catalog,
+            window_seconds=window_seconds,
+            idle_before_seconds=idle_before_seconds,
+            sample_interval=sample_interval,
+        ),
+        provider=provider,
+        job_timeout_seconds=job_timeout_seconds,
+        window_seconds=window_seconds,
+        idle_before_seconds=idle_before_seconds,
+        corpus_bytes=expected["corpus_bytes"],
+        files=expected["files"],
+    )
+
+
 @app.command("summarize")
 def summarize_command(
     results: list[Path] = typer.Argument(..., help="result.json files, in the order to show them."),  # noqa: B008
@@ -305,13 +383,14 @@ def _run(
     output: str,
     body: Callable[..., None],
     *,
+    provider: str = "local",
     job_timeout_seconds: int = 3600,
     **parameters: object,
 ) -> None:
     import olf_bench as bench
 
     context = deployment_context(
-        "local", profile="", namespace="", cluster_name=cluster_name, project_root=project_root
+        provider, profile="", namespace="", cluster_name=cluster_name, project_root=project_root
     )
     root = context.paths.repo_root
     output_dir = (
@@ -327,10 +406,18 @@ def _run(
         job_timeout_seconds=job_timeout_seconds,
     )
     environment = bench.environment(context.paths.distribution_root)
-    environment["parameters"] = {"cluster_name": cluster_name, "preset": context.topology.preset.value, **parameters}
+    environment["parameters"] = {
+        "provider": provider,
+        "cluster_name": cluster_name,
+        "preset": context.topology.preset.value,
+        **parameters,
+    }
     record = bench.BenchRecord(scenario, environment=environment)
+    session = (
+        _session(cluster_name, context.paths.kubeconfig_path) if provider == "local" else _cloud_session(provider)
+    )
     try:
-        body(record, target, _session(cluster_name, context.paths.kubeconfig_path))
+        body(record, target, session)
     except Exception as exc:  # noqa: BLE001 - every failure is recorded before the run exits non-zero
         log.error(f"{scenario}: {exc}")
         # A check outside any timed step (an unknown product, say) would otherwise leave the run "ok".
@@ -371,6 +458,31 @@ def _session(cluster_name: str, kubeconfig_path: Path):  # noqa: ANN202
                 distribution_root=context.paths.distribution_root,
                 environ=contract,
             )
+
+    return session
+
+
+def _cloud_session(provider: str):  # noqa: ANN202
+    """The stage of a cloud deployment, reached the way `olf infra product run` reaches it."""
+    from olf.infra.e2e._runner import configure_kubeconfig, prepare_config, prepare_kube_context
+    from olf.infra.e2e._shell import E2EConfig
+
+    @contextmanager
+    def session(project_root: Path) -> Iterator[E2EConfig]:
+        context = deployment_context(provider, profile="", namespace="", cluster_name="", project_root=str(project_root))
+        with applied_runtime_environment(context, env=provider) as contract:
+            cfg = prepare_config(
+                provider,
+                suite=None,
+                namespace=context.namespace,
+                shared_namespace=context.shared_namespace,
+                kube_context=contract.kube_context,
+                repo_root=context.paths.repo_root,
+                distribution_root=context.paths.distribution_root,
+                environ=contract,
+            )
+            prepare_kube_context(cfg, configure_kubeconfig(cfg))
+            yield cfg
 
     return session
 

@@ -26,7 +26,7 @@ from olf.infra.e2e._trino import stage_catalog_name
 from olf_bench import _pipeline, _resources
 from olf_bench._dagster import dagster_client
 from olf_bench._many_tables_scenario import _record_run
-from olf_bench._parquet_project import GOLD_SCHEMA, SILVER_TABLE, generate
+from olf_bench._parquet_project import GOLD_SCHEMA, generate
 from olf_bench._postgres_stats import record_postgres
 from olf_bench._postgres_stats import snapshot as postgres_snapshot
 from olf_bench._record import BenchError, BenchRecord
@@ -87,27 +87,29 @@ def parquet(
                 detail.update(_check_tables(cfg, expected))
 
 
-def _check_tables(cfg: E2EConfig, expected: Mapping[str, Any]) -> dict[str, Any]:
+def _check_tables(cfg: E2EConfig, expected: Mapping[str, Any], *, tolerance: float = SUM_TOLERANCE) -> dict[str, Any]:
     catalog = stage_catalog_name(cfg)
     query = _query(cfg)
-    schema, table = SILVER_TABLE.split(".", 1)
-    want = expected["silver"][SILVER_TABLE]["rows"]
-    start = time.monotonic()
-    count = _scalar(query(f'SELECT count(*) FROM {catalog}.{schema}."{table}"'))
-    count_seconds = round(time.monotonic() - start, 3)
-    files, file_bytes = _row(
-        query(f'SELECT count(*), coalesce(sum(file_size_in_bytes), 0) FROM {catalog}.{schema}."{table}$files"'), 2
-    )
-    snapshots = _scalar(query(f'SELECT count(*) FROM {catalog}.{schema}."{table}$snapshots"'))
-    silver = {
-        "rows": int(count),
-        "count_seconds": count_seconds,
-        "data_files": int(files),
-        "data_file_bytes": int(file_bytes),
-        "snapshots": int(snapshots),
-    }
-    if silver["rows"] != want:
-        raise BenchError(f"{SILVER_TABLE} holds {silver['rows']:,} rows, the file has {want:,}")
+    silver = {}
+    for name, facts in expected["silver"].items():
+        schema, table = name.split(".", 1)
+        start = time.monotonic()
+        count = _scalar(query(f'SELECT count(*) FROM {catalog}.{schema}."{table}"'))
+        count_seconds = round(time.monotonic() - start, 3)
+        files, file_bytes = _row(
+            query(f'SELECT count(*), coalesce(sum(file_size_in_bytes), 0) FROM {catalog}.{schema}."{table}$files"'),
+            2,
+        )
+        snapshots = _scalar(query(f'SELECT count(*) FROM {catalog}.{schema}."{table}$snapshots"'))
+        silver[name] = {
+            "rows": int(count),
+            "count_seconds": count_seconds,
+            "data_files": int(files),
+            "data_file_bytes": int(file_bytes),
+            "snapshots": int(snapshots),
+        }
+        if silver[name]["rows"] != facts["rows"]:
+            raise BenchError(f"{name} holds {silver[name]['rows']:,} rows, the files have {facts['rows']:,}")
 
     totals_name = f"{GOLD_SCHEMA}.mart_trip_totals"
     by_payment_name = f"{GOLD_SCHEMA}.mart_trips_by_payment"
@@ -122,8 +124,10 @@ def _check_tables(cfg: E2EConfig, expected: Mapping[str, Any]) -> dict[str, Any]
         ).splitlines()
         if line.strip()
     ]
-    gold = check_gold(totals, by_payment, expected["gold"][totals_name], expected["gold"][by_payment_name])
-    return {"silver": {SILVER_TABLE: silver}, "gold": gold}
+    gold = check_gold(
+        totals, by_payment, expected["gold"][totals_name], expected["gold"][by_payment_name], tolerance=tolerance
+    )
+    return {"silver": silver, "gold": gold}
 
 
 def check_gold(
@@ -131,8 +135,10 @@ def check_gold(
     by_payment: Sequence[Sequence[str]],
     want_totals: Mapping[str, Any],
     want_by_payment: Mapping[str, Any],
+    *,
+    tolerance: float = SUM_TOLERANCE,
 ) -> dict[str, Any]:
-    """Gold must reproduce the file's trip counts exactly and its sums to `SUM_TOLERANCE`; every gap is named."""
+    """Gold must reproduce the file's trip counts exactly and its sums to `tolerance`; every gap is named."""
     problems = []
     trips, total_amount, distance = int(totals[0]), float(totals[1]), float(totals[2])
     if trips != want_totals["trips"]:
@@ -152,7 +158,7 @@ def check_gold(
             got[key]["total_amount_sum"], want[key]["total_amount_sum"]
         )
     problems += [
-        f"{name} differs by {diff:.2e} (relative)" for name, diff in differences.items() if diff > SUM_TOLERANCE
+        f"{name} differs by {diff:.2e} (relative)" for name, diff in differences.items() if diff > tolerance
     ]
     if problems:
         raise BenchError("Gold differs from the file: " + "; ".join(problems))

@@ -49,7 +49,46 @@ def _one(path: Path, document: Mapping[str, Any]) -> str:
             )
             + " |"
         )
-    return "\n".join(lines + _breakdown(document) + _postgres(document)) + "\n"
+    return "\n".join(lines + _breakdown(document) + _postgres(document) + _cost(document)) + "\n"
+
+
+def _cost(document: Mapping[str, Any]) -> list[str]:
+    """Scenario F's priced window: hourly rate idle, the window, and the ETL in total, above idle and per TB."""
+    cost = next((item["detail"] for item in document.get("measurements", []) if item.get("name") == "cost"), None)
+    if not isinstance(cost, Mapping) or "window" not in cost:
+        return []
+    currency = cost.get("currency", "")
+    etl = cost.get("etl") or {}
+    window = cost["window"]
+
+    def money(value: float | None) -> str:
+        return "" if value is None else f"{value:,.2f} {currency}"
+
+    return [
+        "",
+        f"Cost at list prices read on {cost.get('prices_read_on')}, VAT excluded, prorated to the second."
+        " Reconcile with the provider's invoice before quoting it.",
+        "",
+        "| Hourly, idle | Window | Window length | ETL | ETL above idle | ETL per TB | ETL length | Peak nodes"
+        " | CPU used, window | Unpriced |",
+        "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | --- |",
+        "| "
+        + " | ".join(
+            [
+                money(cost.get("hourly_idle", {}).get("mean_per_hour")),
+                money(window.get("total")),
+                _seconds(window.get("seconds")),
+                money(etl.get("total")),
+                money(etl.get("above_idle")),
+                money(etl.get("per_tb")),
+                _seconds(etl.get("seconds")),
+                ", ".join(f"{count}× {kind}" for kind, count in (window.get("peak_nodes") or {}).items()),
+                _percent(window.get("cpu_utilisation_mean")),
+                ", ".join(cost.get("unpriced") or []),
+            ]
+        )
+        + " |",
+    ]
 
 
 def _breakdown(document: Mapping[str, Any]) -> list[str]:
