@@ -202,19 +202,37 @@ checks the drop against a delivery manifest per entity and reads no data, so the
 and Gold (dbt on Trino over every entity). Because every file is the same seed, Gold's totals are the seed's
 multiplied by the file count, exactly; sums are compared to a relative 1e-6.
 
-**Before the first run.** These platform limits stop a 1 TB load today, and the run will record the failure:
+**Before the first run.** The laptop sizing stops a 1 TB load, so the operator's profile sets the large sizes. They
+need an OpenLakeForge with `spec.jobs.size` and the single-node `medium`/`large` Trino sizes:
 
-| Limit | Where | Effect at 1 TB |
-| --- | --- | --- |
-| Floe Job `timeout_seconds: 3600` | `packages/runtime/openlakeforge_runtime/floe_profile.py` | The Silver Job is killed after one hour |
-| 4 entities in parallel, 6144 MB per Floe Job | same file | 250 GB per entity, read file after file. Memory holds: Floe reads 1 million rows at a time |
-| No ephemeral-storage request on the Floe Job | same file | Floe downloads each file to a temp dir, then spills its accepted chunks there until the file ends: about 10 GB plus the file's uncompressed size per entity, four at once, on the node's disk. Check the nodes' free ephemeral storage before the run |
-| Trino: one coordinator, no workers, 4 Gi | `infra/helm/values/local/trino.yaml`, not sized on `s3-cloud` | Gold scans the Silver tables on one pod |
-| Dagster run monitoring stops a run after 4 h | `infra/helm/values/local/dagster.yaml` | The upper bound for the whole ETL |
-| Fixed node pool, `SCW_NODE_TYPE`/`SCW_NODE_COUNT`, `OVH_FLAVOR`/`OVH_NODE_COUNT` | `tools/olf/olf/infra/deployment/cloud/` | No autoscaling: the ETL runs on the idle nodes |
+```yaml
+spec:
+  query: {size: large}
+  jobs: {size: large}
+```
+
+| Limit | `small` (laptop, the default) | `large` | Where |
+| --- | --- | --- | --- |
+| Floe Job deadline | 1 h | 18 h | `release/job-sizes.yaml` |
+| Floe Job memory (request / limit) | 1 GiB / 6 GiB | 16 GiB / 24 GiB | same file |
+| Dagster run limit | 4 h | 24 h | same file |
+| Run pods: dlt, dbt (request / limit) | 512Mi / 2Gi | 2Gi / 8Gi | same file |
+| Trino coordinator, no workers | 2G heap, 4Gi | 16G heap, 22Gi, 11 GB per query | `release/query-sizes.yaml` |
+
+Two limits no size changes:
+
+| Limit | Effect at 1 TB |
+| --- | --- |
+| 4 entities in parallel in one domain's Floe Job | 250 GB per entity, read file after file. Floe reads 1 million rows at a time |
+| No ephemeral-storage request on the Floe Job (dagster-floe has no field for it) | Floe downloads each file to a temp dir and spills its accepted chunks there until the file ends: about twice a 10 GB file per entity, four at once, on the root disk of the node that runs the Job. Check that node's free disk before the run |
+
+The large sizes request about 20 GiB and 4 CPUs for Trino and 16 GiB and 4 CPUs for the Floe Job, beside the rest of
+the stack, so the default pools (2 × DEV1-XL, 2 × b3-16) are too small. The node pool is fixed, with no autoscaling,
+and is set at deploy time: for example `SCW_NODE_TYPE=POP2-8C-32G SCW_NODE_COUNT=3` or
+`OVH_FLAVOR=b3-32 OVH_NODE_COUNT=3`. Both types are priced in `prices/`.
 
 Calibrate before paying for a terabyte: run the same commands with `--copies 4` (40 GB, one file per entity),
-then `--copies 20`, and read `etl.seconds` per TB. If it extrapolates past the limits above, raise them first.
+then `--copies 20`, and read `etl.seconds` per TB. If it extrapolates past the large limits, stop and say so.
 
 **Run it**, per provider, from WSL with the provider's credentials in the environment:
 
@@ -222,8 +240,9 @@ then `--copies 20`, and read `etl.seconds` per TB. If it extrapolates past the l
 # 1. The seed, once (outside the OpenLakeForge environment, which has no pyarrow)
 uv run --no-project scripts/prepare_taxi_parquet.py --size-gb 10 --output .tmp/taxi/seed.parquet
 
-# 2. Deploy the stage with the operator's cloud profile, as for any live test (olf infra state init, deploy).
-#    Size the nodes with SCW_NODE_TYPE/SCW_NODE_COUNT or OVH_FLAVOR/OVH_NODE_COUNT, and price that type in prices/.
+# 2. Deploy the stage with the operator's cloud profile (query and jobs at `large`), as for any live test
+#    (olf infra state init, deploy), with the node pool above: SCW_NODE_TYPE/SCW_NODE_COUNT or
+#    OVH_FLAVOR/OVH_NODE_COUNT. A type missing from prices/ stops the run before the ETL.
 
 # 3. Drop the corpus into the stage's Bronze bucket (<profile name>-dev-bronze), with the provider's S3 keys
 AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... uv run --no-project scripts/stage_parquet_corpus.py \
@@ -238,8 +257,9 @@ PYTHONPATH=~/src/openlakeforge-bench uv run --project tools/olf --locked python 
 uv run --project tools/olf --locked olf infra deploy --phase artifacts --project-root ~/olf-cost-scw
 
 # 5. The priced hour
+#    The ETL may outlast the priced hour; wait for it up to the large Dagster run limit.
 PYTHONPATH=~/src/openlakeforge-bench uv run --project tools/olf --locked python -m olf_bench cloud-cost \
-  --provider scaleway --project-root ~/olf-cost-scw
+  --provider scaleway --project-root ~/olf-cost-scw --job-timeout-seconds 86400
 
 # 6. Empty the bucket, destroy, and the next day compare the invoice with the result
 AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... uv run --no-project scripts/stage_parquet_corpus.py --delete \
