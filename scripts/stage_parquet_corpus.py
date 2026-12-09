@@ -6,8 +6,8 @@
 
 Uploading a terabyte from a workstation would take a day and pay egress. Instead this uploads ONE seed file built
 by `prepare_taxi_parquet.py` (10 GB, so 100 files make 1 TB), then has the object store copy it server-side until
-the corpus reaches `--target-tb`. The files are dealt round-robin over `--entities` Silver entities, `taxi/trips_00/part-00000.parquet`,
-`taxi/trips_01/part-00001.parquet`, ...: Floe runs a domain's entities in parallel but one entity's files one after
+the corpus reaches `--target-tb`. The files are dealt round-robin over `--entities` Silver entities,
+`taxi/trips_00/part-00000.parquet`, `taxi/trips_01/part-00001.parquet`, ...: Floe runs a domain's entities in parallel but one entity's files one after
 another. Every file is the same real taxi data, so the totals Gold must reproduce are the seed's multiplied by the
 number of files, and are exact.
 
