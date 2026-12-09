@@ -193,10 +193,11 @@ for. List prices are VAT excluded and prorated, while providers bill by the hour
 reference: compare the provider's billing for the day with `window.total` plus the deploy and staging time, and
 record the gap in the results README.
 
-**The corpus.** About 1 TB of real NYC taxi trips: one seed file from `prepare_taxi_parquet.py` (1 GB, about
-54 million rows), copied server-side by the object store into the stage's Bronze bucket until it reaches
-`--target-tb`. The files are dealt round-robin over `--entities` Silver entities (default 4, `trips_00` to
-`trips_03`): Floe runs a domain's entities in parallel, up to 4, but one entity's files one after another. Bronze
+**The corpus.** About 1 TB of real NYC taxi trips as 100 files of about 10 GB: one seed file from
+`prepare_taxi_parquet.py --size-gb 10` (about 540 million rows; past 24 months the months repeat), copied
+server-side by the object store into the stage's Bronze bucket until it reaches `--target-tb`. The files are dealt
+round-robin over `--entities` Silver entities (default 4, `trips_00` to `trips_03`, 25 files each): Floe runs a
+domain's entities in parallel, up to 4, but one entity's files one after another. Bronze
 checks the drop against a delivery manifest per entity and reads no data, so the ETL is Silver (Floe writing Iceberg)
 and Gold (dbt on Trino over every entity). Because every file is the same seed, Gold's totals are the seed's
 multiplied by the file count, exactly; sums are compared to a relative 1e-6.
@@ -206,19 +207,20 @@ multiplied by the file count, exactly; sums are compared to a relative 1e-6.
 | Limit | Where | Effect at 1 TB |
 | --- | --- | --- |
 | Floe Job `timeout_seconds: 3600` | `packages/runtime/openlakeforge_runtime/floe_profile.py` | The Silver Job is killed after one hour |
-| 4 entities in parallel, 6144 MB per Floe Job | same file | 250 GB per entity, read file after file |
+| 4 entities in parallel, 6144 MB per Floe Job | same file | 250 GB per entity, read file after file. Memory holds: Floe reads 1 million rows at a time |
+| No ephemeral-storage request on the Floe Job | same file | Floe downloads each file to a temp dir, then spills its accepted chunks there until the file ends: about 10 GB plus the file's uncompressed size per entity, four at once, on the node's disk. Check the nodes' free ephemeral storage before the run |
 | Trino: one coordinator, no workers, 4 Gi | `infra/helm/values/local/trino.yaml`, not sized on `s3-cloud` | Gold scans the Silver tables on one pod |
 | Dagster run monitoring stops a run after 4 h | `infra/helm/values/local/dagster.yaml` | The upper bound for the whole ETL |
 | Fixed node pool, `SCW_NODE_TYPE`/`SCW_NODE_COUNT`, `OVH_FLAVOR`/`OVH_NODE_COUNT` | `tools/olf/olf/infra/deployment/cloud/` | No autoscaling: the ETL runs on the idle nodes |
 
-Calibrate before paying for a terabyte: run the same commands with `--target-tb 0.05`, then `0.2`, and read
-`etl.seconds` per TB. If it extrapolates past the limits above, raise them first.
+Calibrate before paying for a terabyte: run the same commands with `--copies 4` (40 GB, one file per entity),
+then `--copies 20`, and read `etl.seconds` per TB. If it extrapolates past the limits above, raise them first.
 
 **Run it**, per provider, from WSL with the provider's credentials in the environment:
 
 ```bash
 # 1. The seed, once (outside the OpenLakeForge environment, which has no pyarrow)
-uv run --no-project scripts/prepare_taxi_parquet.py --size-gb 1 --output .tmp/taxi/seed.parquet
+uv run --no-project scripts/prepare_taxi_parquet.py --size-gb 10 --output .tmp/taxi/seed.parquet
 
 # 2. Deploy the stage with the operator's cloud profile, as for any live test (olf infra state init, deploy).
 #    Size the nodes with SCW_NODE_TYPE/SCW_NODE_COUNT or OVH_FLAVOR/OVH_NODE_COUNT, and price that type in prices/.

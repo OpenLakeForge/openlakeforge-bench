@@ -157,9 +157,7 @@ def check_gold(
         differences[f"payment_type_{key}_total_amount_sum"] = _relative(
             got[key]["total_amount_sum"], want[key]["total_amount_sum"]
         )
-    problems += [
-        f"{name} differs by {diff:.2e} (relative)" for name, diff in differences.items() if diff > tolerance
-    ]
+    problems += [f"{name} differs by {diff:.2e} (relative)" for name, diff in differences.items() if diff > tolerance]
     if problems:
         raise BenchError("Gold differs from the file: " + "; ".join(problems))
     return {

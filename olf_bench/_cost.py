@@ -86,9 +86,7 @@ class PriceCatalog:
                 hours_per_month=float(data.get("hours_per_month", 730)),
                 control_plane_per_hour=float(data["control_plane"]["per_hour"]),
                 # Node labels spell instance types in either case (DEV1-XL, dev1-xl): match without it.
-                instances_per_hour={
-                    name.lower(): float(item["per_hour"]) for name, item in data["instances"].items()
-                },
+                instances_per_hour={name.lower(): float(item["per_hour"]) for name, item in data["instances"].items()},
                 block_storage_per_gb_month={
                     name: float(item["per_gb_month"]) for name, item in data["block_storage"].items()
                 },
@@ -132,7 +130,9 @@ def read_inventory(kubectl: Kubectl, *, now: Callable[[], float]) -> CloudSample
     for volume in json.loads(kubectl(["get", "pv", "-o", "json"])).get("items", []):
         spec = volume.get("spec", {})
         storage_class = spec.get("storageClassName") or "none"
-        volumes[storage_class] = volumes.get(storage_class, 0.0) + quantity(spec.get("capacity", {}).get("storage", "0")) / 1e9
+        volumes[storage_class] = (
+            volumes.get(storage_class, 0.0) + quantity(spec.get("capacity", {}).get("storage", "0")) / 1e9
+        )
     services = json.loads(kubectl(["get", "services", "-A", "-o", "json"])).get("items", [])
     balancers = sum(1 for item in services if item.get("spec", {}).get("type") == "LoadBalancer")
     # Usage needs metrics-server, which olf does not install; the bill does not, so a sample without it still counts.
@@ -248,9 +248,7 @@ def window_cost(
     }
 
 
-def etl_cost(
-    run: Mapping[str, Any], idle: Mapping[str, Any], *, corpus_bytes: int
-) -> dict[str, Any]:
+def etl_cost(run: Mapping[str, Any], idle: Mapping[str, Any], *, corpus_bytes: int) -> dict[str, Any]:
     """The ETL's cost three ways: the platform while it ran, the part above idle, and per TB loaded."""
     total = run.get("total")
     if total is None:

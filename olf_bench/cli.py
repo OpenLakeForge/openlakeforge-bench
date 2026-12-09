@@ -413,9 +413,7 @@ def _run(
         **parameters,
     }
     record = bench.BenchRecord(scenario, environment=environment)
-    session = (
-        _session(cluster_name, context.paths.kubeconfig_path) if provider == "local" else _cloud_session(provider)
-    )
+    session = _session(cluster_name, context.paths.kubeconfig_path) if provider == "local" else _cloud_session(provider)
     try:
         body(record, target, session)
     except Exception as exc:  # noqa: BLE001 - every failure is recorded before the run exits non-zero
@@ -469,10 +467,13 @@ def _cloud_session(provider: str):  # noqa: ANN202
 
     @contextmanager
     def session(project_root: Path) -> Iterator[E2EConfig]:
-        context = deployment_context(provider, profile="", namespace="", cluster_name="", project_root=str(project_root))
+        context = deployment_context(
+            provider, profile="", namespace="", cluster_name="", project_root=str(project_root)
+        )
         with applied_runtime_environment(context, env=provider) as contract:
             cfg = prepare_config(
-                provider,
+                # The pinned olf predates the cloud providers; the checkout's own olf takes any environment name.
+                provider,  # type: ignore[arg-type]
                 suite=None,
                 namespace=context.namespace,
                 shared_namespace=context.shared_namespace,
