@@ -18,6 +18,7 @@ carry.
 | `many-tables --tables N` | C: many tables | A generated project of N tables over `--domains` product jobs, run twice: Floe Jobs started and their pod start and run times, per-layer times, cluster CPU/RAM, every table's rows, files and snapshots against `expected.json` |
 | `incremental --project P --product X` | D: incremental loads | An external project installed from its own profile, one product run `--runs` times, then a run killed `--kill-after-seconds` into Bronze and its retry, then a `--full-refresh`: per-run layer times as Silver and Gold grow, rows added per run, key uniqueness, Gold-to-Silver row parity |
 | `parquet --data F` | E: large Parquet | One Parquet file of NYC taxi trips, 1 GB and up, through Bronze, Silver and Gold: per-layer time and cluster CPU/RAM, the Floe Job's start, run time and exit code (an OOM kill is a result), the Silver table's rows against the file's footer, and Gold's totals against aggregates computed from the file |
+| `cloud-cost --provider P` | F: cloud cost | One priced hour of a Scaleway or OVHcloud stage with one ETL of about 1 TB of Parquet inside it: the hourly rate idle, the hour's cost, and the ETL's cost in total, above idle and per TB, at list prices from `prices/<provider>.yaml`, with per-layer times and the same Silver and Gold checks as E |
 
 Every product run also records `silver_breakdown`: for each Floe Kubernetes Job
 of the run (read from the Kubernetes API right after the run, before the 3600 s
@@ -164,6 +165,115 @@ one Gold product with two marts. The file ships in the project-code image, as sc
 each run, Silver must hold exactly the footer's rows, Gold's trip counts must match exactly, and its sums must match to
 a relative 1e-9 (Trino and the script add doubles in different orders). A gap is a failure, never a tolerance. Silver
 has no content checksum here: at tens of millions of rows the sums are the content check.
+
+## Scenario F: what an hour and a 1 TB ETL cost on Scaleway and OVHcloud
+
+Scenario F prices a cloud deployment instead of timing a local one. Run it once per provider, on the same corpus
+and the same harness commit, and compare. It does not deploy anything: the operator deploys, the harness measures.
+
+**What it measures.** For `--window-seconds` (default 3600): `--idle-before-seconds` (600) of nothing, which gives
+the platform's hourly rate idle; the product job once over the corpus; Silver's rows and Gold's totals checked
+against the corpus; idle until the hour ends. An ETL longer than the hour extends the window and the result says by
+how much. Every `--sample-interval` (15 s) the harness reads what the provider bills for from Kubernetes (nodes by
+`node.kubernetes.io/instance-type`, PersistentVolumes by storage class, LoadBalancer Services) and node usage from
+`kubectl top nodes` when metrics-server answers. `_cost` prices each reading with `prices/<provider>.yaml` and
+prorates it to the second; object storage is priced from the corpus bytes, then the corpus plus Silver's Iceberg
+bytes. The `cost` fact holds:
+
+| Field | Meaning |
+| --- | --- |
+| `hourly_idle.mean_per_hour` | Price of one hour of the platform with nothing running: the floor a team pays to keep it up |
+| `window.total` | Price of the whole window, ETL included |
+| `etl.total` | Price of the platform while the ETL ran: what one ETL run costs on a platform that runs nothing else |
+| `etl.above_idle` | `etl.total` minus the idle rate over the same time: what the run adds to a platform that is up anyway (0 on a fixed node pool) |
+| `etl.per_tb` | `etl.total` per TB (10^12 bytes) of Parquet loaded |
+
+The harness reads the inventory before the idle period and stops if anything is unpriced, before the hour is paid
+for. List prices are VAT excluded and prorated, while providers bill by the hour or the minute. The invoice is the
+reference: compare the provider's billing for the day with `window.total` plus the deploy and staging time, and
+record the gap in the results README.
+
+**The corpus.** About 1 TB of real NYC taxi trips as 100 files of about 10 GB: one seed file from
+`prepare_taxi_parquet.py --size-gb 10` (about 540 million rows; past 24 months the months repeat), copied
+server-side by the object store into the stage's Bronze bucket until it reaches `--target-tb`. The files are dealt
+round-robin over `--entities` Silver entities (default 4, `trips_00` to `trips_03`, 25 files each): Floe runs a
+domain's entities in parallel, up to 4, but one entity's files one after another. Bronze
+checks the drop against a delivery manifest per entity and reads no data, so the ETL is Silver (Floe writing Iceberg)
+and Gold (dbt on Trino over every entity). Because every file is the same seed, Gold's totals are the seed's
+multiplied by the file count, exactly; sums are compared to a relative 1e-6.
+
+**Before the first run.** The laptop sizing stops a 1 TB load, so the operator's profile sets the large sizes. They
+need an OpenLakeForge with `spec.jobs.size` and the single-node `medium`/`large` Trino sizes:
+
+```yaml
+spec:
+  query: {size: large}
+  jobs: {size: large}
+```
+
+| Limit | `small` (laptop, the default) | `large` | Where |
+| --- | --- | --- | --- |
+| Floe Job deadline | 1 h | 18 h | `release/job-sizes.yaml` |
+| Floe Job memory (request / limit) | 1 GiB / 6 GiB | 16 GiB / 24 GiB | same file |
+| Dagster run limit | 4 h | 24 h | same file |
+| Run pods: dlt, dbt (request / limit) | 512Mi / 2Gi | 2Gi / 8Gi | same file |
+| Trino coordinator, no workers | 2G heap, 4Gi | 16G heap, 22Gi, 11 GB per query | `release/query-sizes.yaml` |
+
+Two limits no size changes:
+
+| Limit | Effect at 1 TB |
+| --- | --- |
+| 4 entities in parallel in one domain's Floe Job | 250 GB per entity, read file after file. Floe reads 1 million rows at a time |
+| No ephemeral-storage request on the Floe Job (dagster-floe has no field for it) | Floe downloads each file to a temp dir and spills its accepted chunks there until the file ends: about twice a 10 GB file per entity, four at once, on the root disk of the node that runs the Job. Check that node's free disk before the run |
+
+The large sizes request about 20 GiB and 4 CPUs for Trino and 16 GiB and 4 CPUs for the Floe Job, beside the rest of
+the stack, so the default pools (2 × DEV1-XL, 2 × b3-16) are too small. The node pool is fixed, with no autoscaling,
+and is set at deploy time: for example `SCW_NODE_TYPE=POP2-8C-32G SCW_NODE_COUNT=3` or
+`OVH_FLAVOR=b3-32 OVH_NODE_COUNT=3`. Both types are priced in `prices/`.
+
+Calibrate before paying for a terabyte: run the same commands with `--copies 4` (40 GB, one file per entity),
+then `--copies 20`, and read `etl.seconds` per TB. If it extrapolates past the large limits, stop and say so.
+
+**Run it**, per provider, from WSL with the provider's credentials in the environment:
+
+```bash
+# 1. The seed, once (outside the OpenLakeForge environment, which has no pyarrow)
+uv run --no-project scripts/prepare_taxi_parquet.py --size-gb 10 --output .tmp/taxi/seed.parquet
+
+# 2. Deploy the stage with the operator's cloud profile (query and jobs at `large`), as for any live test
+#    (olf infra state init, deploy), with the node pool above: SCW_NODE_TYPE/SCW_NODE_COUNT or
+#    OVH_FLAVOR/OVH_NODE_COUNT. A type missing from prices/ stops the run before the ETL.
+
+# 3. Drop the corpus into the stage's Bronze bucket (<profile name>-dev-bronze), with the provider's S3 keys
+AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... uv run --no-project scripts/stage_parquet_corpus.py \
+  --data .tmp/taxi/seed.parquet --target-tb 1 --entities 4 \
+  --bucket <bronze bucket> --endpoint-url https://s3.nl-ams.scw.cloud --region nl-ams \
+  --output .tmp/corpus/scaleway.json
+
+# 4. Write the project around the corpus and the operator's profile, then deploy its artifacts
+#    (build and push the project image to the registry the profile names first)
+PYTHONPATH=~/src/openlakeforge-bench uv run --project tools/olf --locked python -m olf_bench cloud-cost-project \
+  --corpus .tmp/corpus/scaleway.json --profile ~/olf-scw-ams/openlakeforge.yaml --output ~/olf-cost-scw
+uv run --project tools/olf --locked olf infra deploy --phase artifacts --project-root ~/olf-cost-scw
+
+# 5. The priced hour
+#    The ETL may outlast the priced hour; wait for it up to the large Dagster run limit.
+PYTHONPATH=~/src/openlakeforge-bench uv run --project tools/olf --locked python -m olf_bench cloud-cost \
+  --provider scaleway --project-root ~/olf-cost-scw --job-timeout-seconds 86400
+
+# 6. Empty the bucket, destroy, and the next day compare the invoice with the result
+AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... uv run --no-project scripts/stage_parquet_corpus.py --delete \
+  --bucket <bronze bucket> --endpoint-url https://s3.nl-ams.scw.cloud --region nl-ams
+```
+
+For OVHcloud, the endpoint is `https://s3.gra.io.cloud.ovh.net` and the region `gra`. The operator's key must be able
+to write the stage's Bronze bucket: on OVHcloud a bucket is private to its creator, so use the stage's own S3 key
+(the Secret named by `OPENLAKEFORGE_STORAGE_CREDENTIALS_SECRET_NAME`) or grant the operator user that bucket.
+`python -m olf_bench summarize result.json...` prints both providers' costs side by side.
+
+**Prices.** `prices/<provider>.yaml` lists the list prices the harness uses, each with its source page and the date
+it was read. Re-read them before a run and update `read_on`; a node type the cluster runs that the file lacks stops
+the run before it starts.
 
 ## Run on GitHub
 

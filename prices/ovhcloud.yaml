@@ -1,0 +1,43 @@
+# OVHcloud Public Cloud list prices for scenario F (`olf_bench._cost`), VAT excluded, region GRA, hourly billing.
+# Read from the price catalog the prices page embeds, on read_on; re-read before a run and update read_on.
+provider: ovhcloud
+region: gra
+currency: EUR
+read_on: 2026-12-09
+hours_per_month: 730
+sources:
+  prices: https://www.ovhcloud.com/en-ie/public-cloud/prices/
+  kubernetes: https://www.ovhcloud.com/en-ie/public-cloud/kubernetes/
+  object_storage: https://www.ovhcloud.com/en-ie/public-cloud/object-storage/
+
+# The MKS Free plan, which olf hard-codes (ovhcloud-mks/main.tf). Standard is 0.09/h, and the catalog does not
+# list it in GRA.
+control_plane: {per_hour: 0.0, plan: free}
+
+# Keys are node.kubernetes.io/instance-type values, matched without case. Linux, hourly (monthly_billed false).
+instances:
+  b3-8: {per_hour: 0.0512, vcpu: 2, memory_gib: 8}
+  b3-16: {per_hour: 0.1023, vcpu: 4, memory_gib: 16, note: olf default}
+  b3-32: {per_hour: 0.2046, vcpu: 8, memory_gib: 32}
+  b3-64: {per_hour: 0.4092, vcpu: 16, memory_gib: 64}
+  c3-4: {per_hour: 0.0457, vcpu: 2, memory_gib: 4}
+  c3-8: {per_hour: 0.0913, vcpu: 4, memory_gib: 8}
+  c3-16: {per_hour: 0.1825, vcpu: 8, memory_gib: 16}
+  c3-32: {per_hour: 0.365, vcpu: 16, memory_gib: 32}
+  c3-64: {per_hour: 0.7301, vcpu: 32, memory_gib: 64}
+  r3-16: {per_hour: 0.0663, vcpu: 2, memory_gib: 16}
+  r3-32: {per_hour: 0.1324, vcpu: 4, memory_gib: 32}
+  r3-64: {per_hour: 0.2648, vcpu: 8, memory_gib: 64}
+  r3-128: {per_hour: 0.53, vcpu: 16, memory_gib: 128}
+
+# Block Storage by MKS StorageClass name: High Speed Gen2 is 0.000119/GB/h, Classic 0.000059/GB/h.
+block_storage:
+  csi-cinder-high-speed-gen2: {per_gb_month: 0.0869}
+  csi-cinder-high-speed: {per_gb_month: 0.0869}
+  csi-cinder-classic: {per_gb_month: 0.0431}
+
+# Load Balancer S, plus a Floating IP (0.0027/h). Only a profile with a public base_domain gets one.
+load_balancer: {per_hour: 0.011}
+
+# Object Storage S3 Standard 1-AZ in GRA, 0.00000972/GB/h. API calls, ingress and egress are free.
+object_storage: {per_gb_month: 0.0071, class: standard 1-AZ}
