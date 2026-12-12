@@ -33,6 +33,9 @@ instances:
   POP2-HM-8C-64G: {per_hour: 0.412, vcpu: 8, memory_gib: 64}
   POP2-HM-16C-128G: {per_hour: 0.824, vcpu: 16, memory_gib: 128}
   POP2-HC-16C-32G: {per_hour: 0.4256, vcpu: 16, memory_gib: 32}
+  # OpenLakeForge's pool at query.size large (release/node-sizes.yaml). Read on 2026-12-12 from the public
+  # product catalog API (product-catalog/v2alpha1/public-catalog/products, zone nl-ams-1); no 2027 price published.
+  PRO2-S: {per_hour: 0.22338, vcpu: 8, memory_gib: 32, note: olf large}
 
 # Block Storage (SBS) by Kapsule StorageClass name. 5K IOPS is 0.000130/GB/h, 15K IOPS 0.000177/GB/h.
 # scw-bssd is the legacy class name; it is priced as 5K IOPS here, which the pages do not confirm.
