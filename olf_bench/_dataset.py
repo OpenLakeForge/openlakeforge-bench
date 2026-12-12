@@ -40,9 +40,7 @@ class GeneratedTable:
 def primary_key_columns(lakehouse_root: Path) -> dict[tuple[str, str], str]:
     """`(source, resource) -> primary-key column` for every Floe entity with a single string key."""
     keys: dict[tuple[str, str], str] = {}
-    for path in sorted(lakehouse_root.glob("silver/*/contracts/floe/*.yml")):
-        if path.name == "_domain.yml":
-            continue
+    for path in sorted(lakehouse_root.glob("silver/*/contracts/*.yml")):
         document = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         schema = document.get("schema") or {}
         key = schema.get("primary_key") or []
