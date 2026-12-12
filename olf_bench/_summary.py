@@ -49,7 +49,12 @@ def _one(path: Path, document: Mapping[str, Any]) -> str:
             )
             + " |"
         )
-    return "\n".join(lines + _breakdown(document) + _postgres(document) + _cost(document) + _ladder(document)) + "\n"
+    return (
+        "\n".join(
+            lines + _breakdown(document) + _postgres(document) + _cost(document) + _ladder(document) + _day(document)
+        )
+        + "\n"
+    )
 
 
 def _ladder(document: Mapping[str, Any]) -> list[str]:
@@ -83,6 +88,32 @@ def _ladder(document: Mapping[str, Any]) -> list[str]:
     else:
         lines += ["", "No ceiling: every step loaded."]
     return lines
+
+
+def _day(document: Mapping[str, Any]) -> list[str]:
+    """Scenario H: the day's cost, the BI latencies, and the month it extrapolates to."""
+    facts = {item.get("name"): item.get("detail") for item in document.get("measurements", [])}
+    month, day, bi = facts.get("month"), facts.get("day_cost") or {}, facts.get("bi") or {}
+    if not isinstance(month, Mapping):
+        return []
+    currency = month.get("currency", day.get("currency", ""))
+    every = bi.get("all") or {}
+    store = month.get("storage_bytes") or {}
+    return [
+        "",
+        "| Day | Day length | CPU used | BI queries | BI failed | BI p50 | BI p95 | Month compute | Month storage"
+        " | Month |",
+        "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        f"| {_money(day.get('total'), currency)} | {_seconds(day.get('seconds'))}"
+        f" | {_percent(day.get('cpu_utilisation_mean'))} | {bi.get('queries', '')} | {bi.get('failures', '')}"
+        f" | {_seconds(every.get('p50'))} | {_seconds(every.get('p95'))}"
+        f" | {_money(month.get('compute'), currency)} | {_money(month.get('object_storage'), currency)}"
+        f" | {_money(month.get('total'), currency)} |",
+        "",
+        f"Month: the day's compute for {(month.get('assumptions') or {}).get('hours_per_month')} h, and object"
+        f" storage averaging {(store.get('month_mean') or 0) / 1e12:.2f} TB as PROD grows"
+        f" {(store.get('daily_growth') or 0) / 1e9:.0f} GB a day.",
+    ]
 
 
 def _money(value: float | None, currency: str) -> str:

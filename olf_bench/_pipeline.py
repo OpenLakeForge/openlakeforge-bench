@@ -110,6 +110,28 @@ def run_job(
     """Launch `job`, wait for it, and fill `detail` with its run and step timings, even when it fails."""
     run_id = client.launch(job, tags=tags)
     detail.update(job=job, run_id=run_id, **({"tags": dict(tags)} if tags else {}))
+    follow_run(client, job, run_id, detail, timeout_seconds=timeout_seconds)
+
+
+def wait_for_scheduled_run(
+    client: DagsterClient, job: str, *, since: float, timeout_seconds: int, sleep: Callable[[float], None]
+) -> str:
+    """The id of the first run of `job` created after `since`: the one its schedule started."""
+    waited = 0.0
+    while True:
+        runs = [run for run in client.list_runs_created_after(since, limit=50) if run.job_name == job]
+        if runs:
+            return min(runs, key=lambda run: run.created_at).run_id
+        if waited >= timeout_seconds:
+            raise BenchError(f"no run of {job} started within {timeout_seconds} s; is its PROD schedule running?")
+        sleep(15.0)
+        waited += 15.0
+
+
+def follow_run(client: DagsterClient, job: str, run_id: str, detail: dict[str, Any], *, timeout_seconds: int) -> None:
+    """Wait for a run already started and fill `detail` as `run_job` does."""
+    detail.setdefault("job", job)
+    detail.setdefault("run_id", run_id)
     failure: str | None = None
     try:
         client.poll(job, run_id, timeout_seconds=timeout_seconds)

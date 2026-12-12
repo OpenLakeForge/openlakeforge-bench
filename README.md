@@ -20,6 +20,7 @@ carry.
 | `parquet --data F` | E: large Parquet | One Parquet file of NYC taxi trips, 1 GB and up, through Bronze, Silver and Gold: per-layer time and cluster CPU/RAM, the Floe Job's start, run time and exit code (an OOM kill is a result), the Silver table's rows against the file's footer, and Gold's totals against aggregates computed from the file |
 | `cloud-cost --provider P` | F: cloud cost | One priced hour of a Scaleway or OVHcloud stage with one ETL of about 1 TB of Parquet inside it: the hourly rate idle, the hour's cost, and the ETL's cost in total, above idle and per TB, at list prices from `prices/<provider>.yaml`, with per-layer times and the same Silver and Gold checks as E |
 | `cloud-ladder --provider P` | G: how far it scales | Scenario F's ETL on one deployed stage at growing corpus sizes (40 GB, 200 GB, 1 TB, 2 TB, 4 TB, 8 TB by default) until a step fails: per size the ETL time, TB per hour, cost and per-TB cost, the Silver and Gold checks, and the ceiling, measured (the failed step and its cause) or predicted (the next step extrapolated past `--max-step-hours`) |
+| `cloud-day --provider P` | H: a production day | A DEV and a PROD stage for 24 hours: the night's incremental delivery loaded by the PROD schedule, ten dashboard queries every 5 minutes from 7:00 to 17:00, DEV full refreshes, a promotion; the day's cost, BI latencies, and the month extrapolated with storage growth and snapshot retention |
 
 Every product run also records `silver_breakdown`: for each Floe Kubernetes Job
 of the run (read from the Kubernetes API right after the run, before the 3600 s
@@ -110,7 +111,7 @@ uv run --locked python -m olf_bench many-tables-project --tables 100 --domains 4
 | --- | --- |
 | A CSV source `feed_NN`, loaded by the platform's CSV loader (`libs.bronze_csv`) | one |
 | Silver tables `tNNN`: an `id` key and 3 to 10 seeded columns of the reference contracts' types | `--tables / --domains` |
-| A Gold product `profile_NN` whose `mart_table_rows` counts every Silver table of the domain, and its Dagster job | one |
+| A Gold product `profile_NN` whose `mart_<product>_table_rows` counts every Silver table of the domain, and its Dagster job | one |
 
 The project has a DEV-only Slim profile, like the reference installation.
 `expected.json` records each table's rows, columns and CSV SHA-256, and each
@@ -127,7 +128,7 @@ instead), and runs every product job `--runs` times (default 2: one cold run,
 one repeat). Each run records the Dagster run and its layer split, and every
 Floe Kubernetes Job it started: the seconds from pod creation to container
 start, and the container's run time. After each run, every Silver table must
-hold the generated rows and every `mart_table_rows` must list its domain's
+hold the generated rows and every `mart_<product>_table_rows` must list its domain's
 tables with their row counts; the time Trino took to read each table's rows
 and metadata is recorded with its data files and snapshots.
 
@@ -318,6 +319,67 @@ PYTHONPATH=~/src/openlakeforge-bench uv run --project tools/olf --locked python 
 The staging script runs with `uv run --no-project`, so `uv` must be on the PATH. Empty the bucket with
 `stage_parquet_corpus.py --delete` before destroying, as in F.
 
+## Scenario H: a production day, and what a month costs
+
+Scenarios F and G price one ETL. Scenario H prices a working day of a deployment with a DEV and a PROD stage, then
+extrapolates it to a month: what a team running OpenLakeForge in production on Scaleway or OVHcloud would pay.
+
+**The project.** `cloud-cost-project --daily` writes scenario F's project as a source delivered a little more every
+day: each Bronze resource is incremental, Silver reads only the files it has not loaded yet and appends them, and
+Gold aggregates Silver once into `fct_trips_by_day_zone`, which the dashboard marts (`mart_trip_totals`,
+`mart_trips_by_payment`, `mart_trips_by_day`, `mart_trips_by_zone`) read. Its PROD schedule runs at `--prod-cron`
+(default `0 1 * * *`, UTC) and is on from the first deploy, so the night's load is the platform's own scheduled run.
+
+**The deployment.** The operator's profile enables `dev` and `prod`. On Scaleway and OVHcloud both stages share one
+cluster and one Trino, sized for the larger stage, with a Bronze bucket each (`<name>-dev-bronze`,
+`<name>-prod-bronze`). Deploy the project to both stages before the run.
+
+**The day.** With setup (the default), the harness first loads `--history-files` (100, 1 TB) into PROD and
+`--dev-files` (4, 40 GB) into DEV; that is priced apart as `setup_cost`. The priced day then starts one hour before
+the PROD schedule fires:
+
+| Hour | PROD | DEV |
+| --- | --- | --- |
+| 0:30 | `--delta-files` (5, 50 GB) land in the PROD Bronze bucket | |
+| 1:00 | the schedule's run loads them: Silver appends, Gold rebuilds; the harness follows it and checks the tables | |
+| 7:00 to 17:00 | ten dashboard queries on the Gold marts every `--bi-interval-seconds` (300), each timed | |
+| 8:00 to 16:00 | | `--dev-iterations` (6) full refreshes of the sample, as a developer iterates on a contract |
+| 16:30 | `--revision`, when given, is promoted: `olf infra project deploy --stage prod --revision` | |
+
+An event that fails is recorded, failed, and the day goes on, as production would; one that overruns delays the
+next, and the delay is recorded as `late_seconds`. BI latencies include the `kubectl exec` into the Trino
+coordinator, so they are an upper bound on what a BI tool on a Trino connection sees.
+
+**What it records.** `day_cost` (the 24 hours at list prices, by item, peak nodes and CPU used), `bi` (queries,
+failures, p50 and p95 latency, overall and per query), each event's run with its layer times, and `month`:
+
+- compute: everything the day priced except object storage (nodes, control plane, volumes, load balancers bill
+  whether busy or not) at its hourly rate, for the catalog's `hours_per_month` (730);
+- object storage: what both stages hold now, plus PROD growing by one delivery a day in Bronze and Silver for 30
+  days (averaged over the month), plus the DEV Silver copies that full refreshes leave in snapshots: OpenLakeForge
+  expires a snapshot only past 7 days and outside the newest 10, so a week of iterations on 5 working days is kept.
+
+`--window-hours` scales the whole day down, for a rehearsal: a schedule cannot be compressed, so a shorter window
+needs `--launch-prod`, and the harness launches the night's run itself.
+
+**Cost.** A day is the pool's rate for 24 hours, about 21 EUR on Scaleway and 15 on OVHcloud with scenario F's pool,
+plus the setup's 1 TB load. Start the command at least an hour before the schedule fires (it waits for the window and
+records the wait). Empty both buckets and destroy the stages the same day.
+
+```bash
+# The seed as in scenario F. A profile with dev and prod enabled, deployed; then the project, written and deployed
+# to both stages (build and push the project image first).
+PYTHONPATH=~/src/openlakeforge-bench uv run --project tools/olf --locked python -m olf_bench cloud-cost-project \
+  --corpus <corpus manifest from staging 4 files> --profile ~/olf-cost-scw/openlakeforge.yaml \
+  --output ~/olf-day-scw --daily
+# The day. The S3 keys are for staging.
+AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... \
+PYTHONPATH=~/src/openlakeforge-bench uv run --project tools/olf --locked python -m olf_bench cloud-day \
+  --provider scaleway --project-root ~/olf-day-scw --seed .tmp/taxi/seed.parquet \
+  --prod-bucket <name>-prod-bronze --dev-bucket <name>-dev-bronze \
+  --endpoint-url https://s3.nl-ams.scw.cloud --region nl-ams
+```
+
 ## Run on GitHub
 
 The [benchmark workflow](.github/workflows/benchmark.yml) runs scenarios A and
@@ -337,7 +399,7 @@ gh workflow run benchmark.yml -R OpenLakeForge/openlakeforge-bench -f openlakefo
 | `idle_seconds` | `300` | Scenario A's steady-state window |
 | `footprint_and_etl` | `true` | Run scenarios A and B |
 | `many_tables` | `100` | Table counts for scenario C, run in order on one cluster; `none` skips scenario C (the API turns an empty value into the default) |
-| `many_tables_domains` | `4` | Domains, and product jobs, each scenario C count is spread over. Keep a domain's share at about 50 tables or fewer: every product's `mart_table_rows` reads all of its domain's tables in one query, and at 75 tables Trino refuses it (`QUERY_HAS_TOO_MANY_STAGES`, 152 stages against its default maximum of 150) |
+| `many_tables_domains` | `4` | Domains, and product jobs, each scenario C count is spread over. Keep a domain's share at about 50 tables or fewer: every product's `mart_<product>_table_rows` reads all of its domain's tables in one query, and at 75 tables Trino refuses it (`QUERY_HAS_TOO_MANY_STAGES`, 152 stages against its default maximum of 150) |
 | `parquet_sizes` | empty | Sizes in GB of the Parquet file scenario E loads, run in order on one cluster, such as `"1 2.5"`; empty skips scenario E. Each size is built on the runner from the NYC taxi records |
 | `parquet_compression` | `snappy` | Compression of that file: `snappy`, `zstd`, `gzip` or `none` |
 | `incremental_project` | empty | Project scenario D installs and loads, such as `OpenLakeForge/acme-lakehouse`; empty skips scenario D |
