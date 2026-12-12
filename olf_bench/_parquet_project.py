@@ -20,7 +20,7 @@ import shutil
 from collections.abc import Sequence
 from pathlib import Path
 
-from olf_bench._many_tables import _DEFINITIONS, _FLOE, _PROFILE, _write
+from olf_bench._many_tables import _PROFILE, _write
 
 DOMAIN = "mobility"
 SOURCE = "taxi"
@@ -29,6 +29,9 @@ PRODUCT = "trip_summary"
 SILVER_SCHEMA = f"{DOMAIN}_silver"
 SILVER_TABLE = f"{SILVER_SCHEMA}.{ENTITY}"
 GOLD_SCHEMA = f"{PRODUCT}_gold"
+DAILY_KEY = ("vendor_id", "pickup_at", "pickup_location_id")
+# Scenario H: when the PROD schedule loads the day's delivery, UTC.
+DAILY_CRON = "0 1 * * *"
 
 # manifest column type -> Floe contract type
 _CONTRACT_TYPES = {"int64": "integer", "double": "number", "timestamp[us]": "datetime", "string": "string"}
@@ -56,11 +59,18 @@ def generate(output: Path, *, data: Path, manifest: dict) -> dict:
     return expected
 
 
-def generate_dropped(output: Path, *, corpus: dict, profile: Path) -> dict:
+def generate_dropped(
+    output: Path, *, corpus: dict, profile: Path, daily: bool = False, prod_cron: str = DAILY_CRON
+) -> dict:
     """Scenario F's project, over the corpus `scripts/stage_parquet_corpus.py` dropped and described in `corpus`.
 
     `profile` is the operator's cloud `openlakeforge.yaml`, copied as it is: provider, region, node sizing and the
-    project image's registry are theirs to set.
+    project image's registry are theirs to set. The product is manual-only: the harness launches its runs.
+
+    `daily` writes scenario H's variant, a source delivered a little more every day: each resource is incremental,
+    Silver reads only the files it has not loaded yet and appends them, and Gold aggregates Silver once into a
+    day-by-zone fact table that the marts, and the BI queries, read. Its PROD schedule runs at `prod_cron` (UTC)
+    and is on from the first deploy, so the night's load is the platform's own scheduled run.
     """
     expected = dropped_expected(corpus)
     _write_project(
@@ -69,6 +79,8 @@ def generate_dropped(output: Path, *, corpus: dict, profile: Path) -> dict:
         columns=corpus["columns"],
         profile=profile.read_text(encoding="utf-8"),
         loader=_DROP_LOADER,
+        daily=daily,
+        prod_cron=prod_cron,
     )
     _write(output / "expected.json", json.dumps(expected, indent=2, sort_keys=True) + "\n")
     return expected
@@ -104,7 +116,16 @@ def _expected(aggregates: dict, rows: dict[str, int], facts: dict) -> dict:
     }
 
 
-def _write_project(output: Path, *, entities: Sequence[str], columns: dict, profile: str, loader: str) -> Path:
+def _write_project(
+    output: Path,
+    *,
+    entities: Sequence[str],
+    columns: dict,
+    profile: str,
+    loader: str,
+    daily: bool = False,
+    prod_cron: str = DAILY_CRON,
+) -> Path:
     """Everything but the data: profile, governance, Bronze source and loader, Floe contracts, Gold product."""
     unknown = sorted({kind for kind in columns.values() if kind not in _CONTRACT_TYPES})
     if unknown:
@@ -115,47 +136,52 @@ def _write_project(output: Path, *, entities: Sequence[str], columns: dict, prof
 
     _write(output / "openlakeforge.yaml", profile)
     _write(code / "governance.yml", _GOVERNANCE)
-    _write(code / "definitions.py", _DEFINITIONS)
     for package in (
         "",
         "bronze",
         "silver",
         "gold",
         "pipelines",
-        "pipelines/dagster",
         "dashboards",
         "dashboards/superset",
     ):
         _write(code / package / "__init__.py", "")
-    _write(
-        code / "silver" / "floe.yml",
-        _FLOE.replace("acme-many-tables", "acme-large-parquet").replace("many-table", "large-Parquet"),
-    )
+    _write(code / "silver" / "floe.yml", _FLOE)
     _write(code / "silver" / "sources.yml", _SOURCES)
 
     bronze = code / "bronze" / SOURCE
-    _write(bronze / "source.yaml", _source_descriptor(entities))
+    _write(bronze / "source.yaml", _source_descriptor(entities, daily=daily))
     _write(bronze / "dlt" / "__init__.py", "")
     _write(bronze / "dlt" / f"{SOURCE}.py", loader.replace("__ENTITIES__", _tuple(entities)))
 
+    # One folder per domain: domain.yml at its root, its entities under contracts/ (OpenLakeForge #1101, #1106).
     silver = code / "silver" / DOMAIN
     _write(silver / "__init__.py", "")
-    _write(silver / "contracts" / "floe" / "_domain.yml", _domain())
+    _write(silver / "domain.yml", _domain(daily=daily))
     for entity in entities:
-        _write(silver / "contracts" / "floe" / f"{entity}.yml", _entity(entity, columns))
+        _write(silver / "contracts" / f"{entity}.yml", _entity(entity, columns))
 
-    gold = code / "gold" / PRODUCT
-    _write(gold / "__init__.py", "")
-    _write(gold / "dbt" / "dbt_project.yml", _DBT_PROJECT)
+    # One dbt project for the whole Gold layer, one folder per product, the domain's sources apart (#1099).
+    gold = code / "gold"
+    _write(gold / "dbt_project.yml", _DBT_PROJECT)
     _write(
-        gold / "dbt" / "packages.yml",
+        gold / "packages.yml",
         "packages:\n  - local: \"{{ env_var('OPENLAKEFORGE_DBT_PACKAGES_DIR') }}/openlakeforge_dbt\"\n",
     )
-    _write(gold / "dbt" / "models" / "sources.yml", _dbt_sources(entities))
-    _write(gold / "dbt" / "models" / "gold" / "schema.yml", _DBT_SCHEMA)
-    _write(gold / "dbt" / "models" / "gold" / "mart_trip_totals.sql", _mart_totals(entities))
-    _write(gold / "dbt" / "models" / "gold" / "mart_trips_by_payment.sql", _mart_by_payment(entities))
-    _write(code / "pipelines" / "dagster" / f"{PRODUCT}.py", _PIPELINE.replace("__ENTITIES__", _tuple(entities)))
+    _write(gold / "macros" / "generate_schema_name.sql", _SCHEMA_NAME_MACRO)
+    _write(gold / "models" / "_sources" / f"{DOMAIN}.yml", _dbt_sources(entities))
+    models = gold / "models" / PRODUCT
+    if daily:
+        _write(models / "schema.yml", _DBT_SCHEMA + _DAILY_SCHEMA)
+        _write(models / "fct_trips_by_day_zone.sql", _fct_trips_by_day_zone(entities))
+        for name, sql in _DAILY_MARTS.items():
+            _write(models / f"{name}.sql", sql)
+    else:
+        _write(models / "schema.yml", _DBT_SCHEMA)
+        _write(models / "mart_trip_totals.sql", _mart_totals(entities))
+        _write(models / "mart_trips_by_payment.sql", _mart_by_payment(entities))
+    _write(code / "pipelines" / "definitions.py", _CODE_LOCATION)
+    _write(code / "pipelines" / "products.py", _products(prod_cron if daily else None))
     return code
 
 
@@ -170,12 +196,11 @@ domains:
   - name: {DOMAIN}
     displayName: Mobility
     description: Generated domain for the large-Parquet benchmark.
-    status: active
     products:
       - id: {PRODUCT}
         displayName: Trip summary
         description: Trip count and totals of the Silver trips tables, overall and per payment type.
-        status: active
+        lifecycle: PRODUCTION
 """
 
 _SOURCES = f"""\
@@ -188,7 +213,7 @@ sources:
 """
 
 
-def _source_descriptor(entities: Sequence[str]) -> str:
+def _source_descriptor(entities: Sequence[str], *, daily: bool = False) -> str:
     lines = [
         "apiVersion: openlakeforge.io/v1beta1",
         "kind: Source",
@@ -200,6 +225,10 @@ def _source_descriptor(entities: Sequence[str]) -> str:
     ]
     for entity in entities:
         lines += [f"  - name: {entity}", "    description: Taxi trips."]
+        if daily:
+            # Each day adds files; Silver appends them. The key is declared because the schema requires one for an
+            # incremental resource; `append` never merges on it, and the repeated seed repeats it.
+            lines.append(f"    load: {{ mode: incremental, cursor: pickup_at, primary_key: [{', '.join(DAILY_KEY)}] }}")
     return "\n".join(lines) + "\n"
 
 
@@ -312,12 +341,15 @@ def load_{SOURCE}_entities_to_bronze(
 '''
 
 
-def _domain() -> str:
+def _domain(*, daily: bool = False) -> str:
+    # Daily: read only the files not loaded yet, and add their rows. Otherwise every run reloads everything.
+    mode, write = ("file", "append") if daily else ("none", "overwrite")
     return f'''name: "{DOMAIN}"
+entities: "contracts/*.yml"
 defaults:
-  incremental_mode: "none"
+  incremental_mode: "{mode}"
   sink:
-    write_mode: "overwrite"
+    write_mode: "{write}"
     accepted:
       format: "iceberg"
       path: "{DOMAIN}/{{{{entity.name}}}}"
@@ -345,28 +377,52 @@ def _entity(entity: str, columns: dict[str, str]) -> str:
     return "\n".join(lines) + "\n"
 
 
+_FLOE = """\
+version: "0.8"
+
+metadata:
+  project: "acme-large-parquet"
+  description: "Generated Bronze to Silver Floe contracts for the large-Parquet benchmark."
+
+report:
+  path: "floe/reports"
+  storage: "openlakeforge_ops"
+
+include:
+  sources: "sources.yml"
+  domains:
+    - "*/domain.yml"
+"""
+
+# The Gold layer's one dbt project, as OpenLakeForge's own lakehouse_code/gold/dbt_project.yml writes it.
 _DBT_PROJECT = f"""\
-name: {PRODUCT}
+name: gold
 version: "1.0.0"
 config-version: 2
 
-profile: {PRODUCT}
+profile: gold
 
 model-paths: ["models"]
-macro-paths: []
+macro-paths: ["macros"]
 target-path: "target"
 clean-targets: ["target", "dbt_packages"]
 
 models:
-  {PRODUCT}:
+  gold:
     +database: "{{{{ env_var('OPENLAKEFORGE_CATALOG_NAME') }}}}"
     +materialized: table
     +on_table_exists: replace
-    +meta:
-      dagster:
-        group: {PRODUCT}
-    gold:
-      +tags: ["{DOMAIN}", "{PRODUCT}", "gold"]
+    +view_security: invoker
+    +access: private
+    {PRODUCT}:
+      +group: {PRODUCT}
+"""
+
+# Each model's schema is its product folder's <product>_gold: dbt takes this macro only from the root project.
+_SCHEMA_NAME_MACRO = """\
+{% macro generate_schema_name(custom_schema_name, node) -%}
+  {{ openlakeforge_dbt.generate_schema_name(custom_schema_name, node) }}
+{%- endmacro %}
 """
 
 
@@ -375,7 +431,7 @@ def _dbt_sources(entities: Sequence[str]) -> str:
         "version: 2",
         "",
         "sources:",
-        "  - name: silver",
+        f"  - name: {DOMAIN}",
         "    database: \"{{ env_var('OPENLAKEFORGE_CATALOG_NAME') }}\"",
         f"    schema: \"{{{{ env_var('OPENLAKEFORGE_CATALOG_SCHEMA_PREFIX', '') }}}}{SILVER_SCHEMA}\"",
         "    description: Silver taxi trips.",
@@ -385,8 +441,13 @@ def _dbt_sources(entities: Sequence[str]) -> str:
     return "\n".join(lines) + "\n"
 
 
-_DBT_SCHEMA = """\
+_DBT_SCHEMA = f"""\
 version: 2
+
+groups:
+  - name: {PRODUCT}
+    owner:
+      name: {PRODUCT}
 
 models:
   - name: mart_trip_totals
@@ -399,7 +460,7 @@ models:
 def _trips(entities: Sequence[str]) -> str:
     """Every Silver trips table as one relation."""
     selects = [
-        f"    select payment_type, total_amount, trip_distance from {{{{ source('silver', '{entity}') }}}}"
+        f"    select payment_type, total_amount, trip_distance from {{{{ source('{DOMAIN}', '{entity}') }}}}"
         for entity in entities
     ]
     return "(\n" + "\n    union all\n".join(selects) + "\n) as trips"
@@ -426,22 +487,101 @@ group by 1
 """
 
 
-_PIPELINE = f'''\
+_DAILY_SCHEMA = """\
+  - name: fct_trips_by_day_zone
+    description: Trips and sums per pickup day, payment type and pickup zone; the only model that reads Silver.
+  - name: mart_trips_by_day
+    description: Trips, amount and tips per pickup day.
+  - name: mart_trips_by_zone
+    description: Trips, mean fare and tip rate per pickup zone.
+"""
+
+
+def _fct_trips_by_day_zone(entities: Sequence[str]) -> str:
+    selects = [
+        "    select pickup_at, payment_type, pickup_location_id, total_amount, trip_distance, fare_amount, tip_amount"
+        f" from {{{{ source('{DOMAIN}', '{entity}') }}}}"
+        for entity in entities
+    ]
+    union = "(\n" + "\n    union all\n".join(selects) + "\n) as trips"
+    return f"""\
+select
+    cast(pickup_at as date) as pickup_date,
+    payment_type,
+    pickup_location_id,
+    count(*) as trips,
+    sum(total_amount) as total_amount_sum,
+    sum(trip_distance) as trip_distance_sum,
+    sum(fare_amount) as fare_amount_sum,
+    sum(tip_amount) as tip_amount_sum
+from {union}
+group by 1, 2, 3
+"""
+
+
+_DAY_ZONE = "{{ ref('fct_trips_by_day_zone') }}"
+# Built from fct_trips_by_day_zone, so Silver is read once per run; totals and by-payment stay what scenario F checks.
+_DAILY_MARTS = {
+    "mart_trip_totals": f"""\
+select
+    sum(trips) as trips,
+    sum(total_amount_sum) as total_amount_sum,
+    sum(trip_distance_sum) as trip_distance_sum
+from {_DAY_ZONE}
+""",
+    "mart_trips_by_payment": f"""\
+select
+    coalesce(cast(payment_type as varchar), 'null') as payment_type,
+    sum(trips) as trips,
+    sum(total_amount_sum) as total_amount_sum
+from {_DAY_ZONE}
+group by 1
+""",
+    "mart_trips_by_day": f"""\
+select
+    pickup_date,
+    sum(trips) as trips,
+    sum(total_amount_sum) as total_amount_sum,
+    sum(tip_amount_sum) as tip_amount_sum
+from {_DAY_ZONE}
+group by 1
+""",
+    "mart_trips_by_zone": f"""\
+select
+    pickup_location_id,
+    sum(trips) as trips,
+    sum(fare_amount_sum) / nullif(sum(trips), 0) as mean_fare,
+    sum(tip_amount_sum) / nullif(sum(fare_amount_sum), 0) as tip_rate
+from {_DAY_ZONE}
+group by 1
+""",
+}
+
+
+# The Dagster code location, as OpenLakeForge's own lakehouse_code/pipelines/definitions.py writes it.
+_CODE_LOCATION = '''\
+"""The Dagster code location: the module `definitions_module` in the deployment contract names."""
+
 from __future__ import annotations
 
-from openlakeforge_runtime.product_dagster import ProductDefinitionSpec, build_product_definitions
+from openlakeforge_runtime.code_location import build_code_location
 
-{PRODUCT.upper()}_SILVER_INPUTS = __ENTITIES__
+from lakehouse_code.pipelines.products import PRODUCTS
 
-{PRODUCT.upper()}_GOLD_ASSETS = ("mart_trip_totals", "mart_trips_by_payment")
+defs = build_code_location(PRODUCTS)
+'''
 
-defs = build_product_definitions(
-    ProductDefinitionSpec(
-        domain="{DOMAIN}",
-        product="{PRODUCT}",
-        silver_inputs={PRODUCT.upper()}_SILVER_INPUTS,
-        bronze_inputs=tuple(("{SOURCE}", table) for table in {PRODUCT.upper()}_SILVER_INPUTS),
-        gold_assets={PRODUCT.upper()}_GOLD_ASSETS,
-    )
-)
+
+def _products(prod_cron: str | None) -> str:
+    """The product's cadence: a PROD schedule on from the first deploy, or none (the harness launches each run)."""
+    cadence = f'ProductCadence(cron="{prod_cron}", enabled_in_prod=True)' if prod_cron else "ProductCadence(cron=None)"
+    return f'''\
+from __future__ import annotations
+
+from openlakeforge_runtime.code_location import ProductOverrides
+from openlakeforge_runtime.product_dagster import ProductCadence
+
+PRODUCTS: dict[str, ProductOverrides] = {{
+    "{PRODUCT}": ProductOverrides(cadence={cadence}),
+}}
 '''

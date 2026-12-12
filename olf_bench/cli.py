@@ -299,14 +299,24 @@ def cloud_cost_project_command(
         ..., "--profile", help="The cloud openlakeforge.yaml to deploy with (provider, region, sizing, registry)."
     ),
     output: Path = typer.Option(..., "--output", help="Project root to write; replaced if it exists."),  # noqa: B008
+    daily: bool = typer.Option(
+        False, "--daily", help="Scenario H's variant: incremental delivery, Silver appends, Gold by day and zone."
+    ),
+    prod_cron: str = typer.Option(
+        "0 1 * * *", "--prod-cron", help="With --daily: when the PROD schedule loads the day's delivery (UTC cron)."
+    ),
 ) -> None:
-    """Write scenario F's project: the large-Parquet layers over a corpus dropped in the stage's Bronze bucket."""
+    """Write scenario F's project (or with --daily, H's) over a corpus dropped in the stage's Bronze bucket."""
     import json
 
     from olf_bench._parquet_project import generate_dropped
 
     expected = generate_dropped(
-        output, corpus=json.loads(corpus.read_text(encoding="utf-8")), profile=profile.resolve()
+        output,
+        corpus=json.loads(corpus.read_text(encoding="utf-8")),
+        profile=profile.resolve(),
+        daily=daily,
+        prod_cron=prod_cron,
     )
     log.info(f"{expected['files']} files, {expected['corpus_bytes'] / 1e12:.3f} TB: project written to {output}")
 
@@ -561,8 +571,7 @@ def _cloud_session(provider: str):  # noqa: ANN202
         )
         with applied_runtime_environment(context, env=provider) as contract:
             cfg = prepare_config(
-                # The pinned olf predates the cloud providers; the checkout's own olf takes any environment name.
-                provider,  # type: ignore[arg-type]
+                provider,
                 suite=None,
                 namespace=context.namespace,
                 shared_namespace=context.shared_namespace,

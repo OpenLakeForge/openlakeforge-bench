@@ -47,16 +47,27 @@ def test_each_entity_gets_a_contract_and_gold_reads_them_all(tmp_path: Path) -> 
     project = _project(tmp_path)
     code = project / "lakehouse_code"
 
-    totals = (code / "gold/trip_summary/dbt/models/gold/mart_trip_totals.sql").read_text()
-    pipeline = (code / "pipelines/dagster/trip_summary.py").read_text()
+    totals = (code / "gold/models/trip_summary/mart_trip_totals.sql").read_text()
+    products = (code / "pipelines/products.py").read_text()
 
-    assert sorted(path.name for path in (code / "silver/mobility/contracts/floe").glob("trips_*.yml")) == [
+    assert sorted(path.name for path in (code / "silver/mobility/contracts").glob("trips_*.yml")) == [
         "trips_00.yml",
         "trips_01.yml",
     ]
-    assert "source('silver', 'trips_00')" in totals and "source('silver', 'trips_01')" in totals
-    assert 'SILVER_INPUTS = ("trips_00", "trips_01",)' in pipeline
+    assert "source('mobility', 'trips_00')" in totals and "source('mobility', 'trips_01')" in totals
+    # The harness launches every run of scenarios F and G: no schedule.
+    assert '"trip_summary": ProductOverrides(cadence=ProductCadence(cron=None))' in products
     assert not (code / "bronze/taxi/examples").exists()
+
+
+def test_the_daily_variant_is_loaded_by_its_prod_schedule(tmp_path: Path) -> None:
+    profile = tmp_path / "openlakeforge.yaml"
+    profile.write_text(_PROFILE, encoding="utf-8")
+    generate_dropped(tmp_path / "p", corpus=CORPUS, profile=profile, daily=True, prod_cron="30 0 * * *")
+
+    products = (tmp_path / "p/lakehouse_code/pipelines/products.py").read_text()
+
+    assert 'ProductCadence(cron="30 0 * * *", enabled_in_prod=True)' in products
 
 
 def test_expected_json_holds_each_table_and_the_corpus_totals(tmp_path: Path) -> None:
@@ -160,3 +171,43 @@ def test_cost_summary_without_samples_says_so(tmp_path: Path) -> None:
         window_seconds_requested=1,
     )
     assert summary["error"] == "no inventory sample was taken"
+
+
+def test_the_daily_variant_appends_new_files_and_reads_silver_once(tmp_path: Path) -> None:
+    profile = tmp_path / "openlakeforge.yaml"
+    profile.write_text(_PROFILE, encoding="utf-8")
+    project = tmp_path / "daily"
+    generate_dropped(project, corpus=CORPUS, profile=profile, daily=True)
+    code = project / "lakehouse_code"
+    models = code / "gold/models/trip_summary"
+
+    source = (code / "bronze/taxi/source.yaml").read_text()
+    domain = (code / "silver/mobility/domain.yml").read_text()
+
+    assert source.count("load: { mode: incremental, cursor: pickup_at") == 2
+    assert 'incremental_mode: "file"' in domain and 'write_mode: "append"' in domain
+    assert "source('mobility', 'trips_00')" in (models / "fct_trips_by_day_zone.sql").read_text()
+    for mart in ("mart_trip_totals", "mart_trips_by_payment", "mart_trips_by_day", "mart_trips_by_zone"):
+        sql = (models / f"{mart}.sql").read_text()
+        assert "ref('fct_trips_by_day_zone')" in sql and "source(" not in sql
+
+
+def test_the_default_variant_reloads_everything(tmp_path: Path) -> None:
+    code = _project(tmp_path) / "lakehouse_code"
+
+    assert "load:" not in (code / "bronze/taxi/source.yaml").read_text()
+    assert 'write_mode: "overwrite"' in (code / "silver/mobility/domain.yml").read_text()
+    assert sorted(path.name for path in (code / "gold/models/trip_summary").glob("*.sql")) == [
+        "mart_trip_totals.sql",
+        "mart_trips_by_payment.sql",
+    ]
+
+
+def test_the_project_has_openlakeforges_current_layout(tmp_path: Path) -> None:
+    code = _project(tmp_path) / "lakehouse_code"
+
+    assert 'entities: "contracts/*.yml"' in (code / "silver/mobility/domain.yml").read_text()
+    assert '- "*/domain.yml"' in (code / "silver/floe.yml").read_text()
+    assert "+group: trip_summary" in (code / "gold/dbt_project.yml").read_text()
+    assert (code / "gold/macros/generate_schema_name.sql").is_file()
+    assert "- name: mobility" in (code / "gold/models/_sources/mobility.yml").read_text()

@@ -176,7 +176,7 @@ def _csv(table: Table, *, rows: int, seed: int) -> str:
 
 
 _PROFILE = """\
-apiVersion: openlakeforge.io/v1alpha1
+apiVersion: openlakeforge.io/v1beta1
 kind: DeploymentProfile
 
 metadata:
