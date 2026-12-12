@@ -230,8 +230,8 @@ Two limits no size changes:
 
 The large sizes request about 20 GiB and 4 CPUs for Trino and 16 GiB and 4 CPUs for the Floe Job, beside the rest of
 the stack, so the default pools (2 × DEV1-XL, 2 × b3-16) are too small. The node pool is fixed, with no autoscaling,
-and is set at deploy time: for example `SCW_NODE_TYPE=POP2-8C-32G SCW_NODE_COUNT=3` or
-`OVH_FLAVOR=b3-32 OVH_NODE_COUNT=3`. Both types are priced in `prices/`.
+and OpenLakeForge sizes it from `query.size` (`release/node-sizes.yaml`): at `large`, 3 × PRO2-S on Scaleway and
+3 × b3-32 on OVHcloud. Both types are priced in `prices/`.
 
 Calibrate before paying for a terabyte: run the same commands with `--copies 4` (40 GB, one file per entity),
 then `--copies 20`, and read `etl.seconds` per TB. If it extrapolates past the large limits, stop and say so.
@@ -243,8 +243,8 @@ then `--copies 20`, and read `etl.seconds` per TB. If it extrapolates past the l
 uv run --no-project scripts/prepare_taxi_parquet.py --size-gb 10 --output .tmp/taxi/seed.parquet
 
 # 2. Deploy the stage with the operator's cloud profile (query and jobs at `large`), as for any live test
-#    (olf infra state init, deploy), with the node pool above: SCW_NODE_TYPE/SCW_NODE_COUNT or
-#    OVH_FLAVOR/OVH_NODE_COUNT. A type missing from prices/ stops the run before the ETL.
+#    (olf infra state init, deploy); the node pool follows query.size. A type missing from prices/ stops the run
+#    before the ETL.
 
 # 3. Drop the corpus into the stage's Bronze bucket (<profile name>-dev-bronze), with the provider's S3 keys
 AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... uv run --no-project scripts/stage_parquet_corpus.py \
