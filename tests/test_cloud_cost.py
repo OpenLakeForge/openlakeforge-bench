@@ -60,6 +60,16 @@ def test_each_entity_gets_a_contract_and_gold_reads_them_all(tmp_path: Path) -> 
     assert not (code / "bronze/taxi/examples").exists()
 
 
+def test_the_code_holds_no_stage_bound_value(tmp_path: Path) -> None:
+    # `olf infra deploy --phase artifacts` refuses a revision whose files contain `s3://` or `http://`.
+    code = _project(tmp_path) / "lakehouse_code"
+
+    for path in code.rglob("*"):
+        if path.is_file():
+            text = path.read_text(encoding="utf-8")
+            assert "s3://" not in text.lower() and "http://" not in text, path
+
+
 def test_the_daily_variant_is_loaded_by_its_prod_schedule(tmp_path: Path) -> None:
     profile = tmp_path / "openlakeforge.yaml"
     profile.write_text(_PROFILE, encoding="utf-8")

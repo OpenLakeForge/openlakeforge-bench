@@ -243,6 +243,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from urllib.parse import urlunsplit
 
 import boto3
 import pyarrow.parquet as pq
@@ -275,7 +276,7 @@ def load_{SOURCE}_entities_to_bronze(
         key = f"{SOURCE}/{{entity}}/{{entity}}.parquet"
         client.upload_file(str(source_file), bucket, key)
         results[entity] = BronzeLoadResult(
-            entity=entity, rows=rows, uri=f"s3://{{bucket}}/{{key}}", source_file=str(source_file)
+            entity=entity, rows=rows, uri=urlunsplit(("s3", bucket, key, "", "")), source_file=str(source_file)
         )
     return results
 '''
@@ -294,6 +295,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from urllib.parse import urlunsplit
 
 import boto3
 from botocore.client import Config
@@ -328,14 +330,14 @@ def load_{SOURCE}_entities_to_bronze(
         extra = sorted(set(sizes) - set(manifest["keys"]))
         if missing or extra:
             raise RuntimeError(
-                f"delivery s3://{{bucket}}/{{manifest['prefix']}} does not match {{key}}: "
+                f"delivery {{bucket}}/{{manifest['prefix']}} does not match {{key}}: "
                 f"{{len(missing)}} missing or wrong-sized, {{len(extra)}} unexpected"
             )
         results[entity] = BronzeLoadResult(
             entity=entity,
             rows=manifest["rows"],
-            uri=f"s3://{{bucket}}/{{manifest['prefix']}}",
-            source_file=f"s3://{{bucket}}/{{key}}",
+            uri=urlunsplit(("s3", bucket, manifest["prefix"], "", "")),
+            source_file=urlunsplit(("s3", bucket, key, "", "")),
         )
     return results
 '''
