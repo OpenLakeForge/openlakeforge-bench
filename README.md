@@ -19,6 +19,7 @@ carry.
 | `incremental --project P --product X` | D: incremental loads | An external project installed from its own profile, one product run `--runs` times, then a run killed `--kill-after-seconds` into Bronze and its retry, then a `--full-refresh`: per-run layer times as Silver and Gold grow, rows added per run, key uniqueness, Gold-to-Silver row parity |
 | `parquet --data F` | E: large Parquet | One Parquet file of NYC taxi trips, 1 GB and up, through Bronze, Silver and Gold: per-layer time and cluster CPU/RAM, the Floe Job's start, run time and exit code (an OOM kill is a result), the Silver table's rows against the file's footer, and Gold's totals against aggregates computed from the file |
 | `cloud-cost --provider P` | F: cloud cost | One priced hour of a Scaleway or OVHcloud stage with one ETL of about 1 TB of Parquet inside it: the hourly rate idle, the hour's cost, and the ETL's cost in total, above idle and per TB, at list prices from `prices/<provider>.yaml`, with per-layer times and the same Silver and Gold checks as E |
+| `cloud-ladder --provider P` | G: how far it scales | Scenario F's ETL on one deployed stage at growing corpus sizes (40 GB, 200 GB, 1 TB, 2 TB, 4 TB, 8 TB by default) until a step fails: per size the ETL time, TB per hour, cost and per-TB cost, the Silver and Gold checks, and the ceiling, measured (the failed step and its cause) or predicted (the next step extrapolated past `--max-step-hours`) |
 
 Every product run also records `silver_breakdown`: for each Floe Kubernetes Job
 of the run (read from the Kubernetes API right after the run, before the 3600 s
@@ -274,6 +275,48 @@ to write the stage's Bronze bucket: on OVHcloud a bucket is private to its creat
 **Prices.** `prices/<provider>.yaml` lists the list prices the harness uses, each with its source page and the date
 it was read. Re-read them before a run and update `read_on`; a node type the cluster runs that the file lacks stops
 the run before it starts.
+
+## Scenario G: how far one cloud stage scales
+
+Scenario F prices one ETL of one size. Scenario G finds the largest corpus a stage loads: the ladder the GitHub and
+laptop runs stopped at a few GB, continued on Scaleway or OVHcloud from 40 GB until a step breaks. It runs on the
+stage and project scenario F deployed (the same profile at the `large` sizes, the same node pool), so do F's
+"Before the first run" and steps 1, 2 and 4 first. It does not deploy anything.
+
+**What it measures.** `--idle-seconds` (300) of nothing first, for the hourly rate idle. Then, for each file count in
+`--steps` (default `4 20 100 200 400 800`, 10 GB a file, so 40 GB to 8 TB):
+
+1. the Bronze bucket is re-staged at that many files with `scripts/stage_parquet_corpus.py`, which adds the missing
+   files server-side and rewrites the delivery manifests. Its log is `stage-<files>.log` beside the result;
+2. the product job runs once over the whole corpus, with each layer's time, cluster CPU/RAM and Floe Jobs;
+3. Silver's rows and Gold's totals are checked against the corpus, as in F;
+4. the ETL is priced at list prices: in total, above idle and per TB.
+
+Silver writes `overwrite` and Gold builds tables, so every step reloads the whole corpus at its size; the project and
+its image are the same at every step. The `ladder` fact lists each size that loaded with its TB per hour and cost,
+then the ceiling:
+
+| Ceiling | Meaning |
+| --- | --- |
+| `failed` | A step failed: an OOM kill, a Floe or Dagster deadline, a Trino memory limit or a wrong total. The step and its error are recorded, the size before it is the largest that loaded, and the command exits 1 |
+| `predicted` | The next step, extrapolated from the last one's time per file, would pass `--max-step-hours` (default 18, the `large` Floe Job deadline). It is not run, so it is not paid for |
+| `not_reached` | Every step loaded. Add larger steps |
+
+**Cost.** Each step costs its ETL time at the pool's rate, so the ladder costs about what its largest step costs,
+twice. Storage adds up: overwrite keeps the previous Silver files until their snapshots expire, so a full ladder to
+8 TB holds up to about 23 TB (8 in Bronze, about 15 in Silver), about 12 EUR a day on Scaleway and 5 on OVHcloud at
+the catalog's object storage price. Run it in one session and empty the bucket and destroy the stage the same day.
+
+```bash
+# After scenario F's steps 1, 2 and 4: the seed, the stage, the project deployed. The S3 keys are for staging.
+AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... \
+PYTHONPATH=~/src/openlakeforge-bench uv run --project tools/olf --locked python -m olf_bench cloud-ladder \
+  --provider scaleway --project-root ~/olf-cost-scw --seed .tmp/taxi/seed.parquet \
+  --bucket <bronze bucket> --endpoint-url https://s3.nl-ams.scw.cloud --region nl-ams
+```
+
+The staging script runs with `uv run --no-project`, so `uv` must be on the PATH. Empty the bucket with
+`stage_parquet_corpus.py --delete` before destroying, as in F.
 
 ## Run on GitHub
 

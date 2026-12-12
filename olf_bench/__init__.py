@@ -10,6 +10,7 @@ run writes, failed or not.
 from __future__ import annotations
 
 from olf_bench._cloud_cost import cloud_cost
+from olf_bench._cloud_ladder import cloud_ladder
 from olf_bench._incremental import incremental
 from olf_bench._many_tables_scenario import many_tables
 from olf_bench._parquet_scenario import parquet
@@ -21,6 +22,7 @@ __all__ = [
     "BenchRecord",
     "Target",
     "cloud_cost",
+    "cloud_ladder",
     "environment",
     "etl",
     "footprint",

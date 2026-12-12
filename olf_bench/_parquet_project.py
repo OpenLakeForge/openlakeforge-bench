@@ -62,22 +62,27 @@ def generate_dropped(output: Path, *, corpus: dict, profile: Path) -> dict:
     `profile` is the operator's cloud `openlakeforge.yaml`, copied as it is: provider, region, node sizing and the
     project image's registry are theirs to set.
     """
-    entities = corpus["entities"]
-    for name, entity in entities.items():
-        if entity["prefix"] != f"{SOURCE}/{name}/":
-            raise ValueError(f"entity {name} must sit under {SOURCE}/{name}/, where Silver reads it")
+    expected = dropped_expected(corpus)
     _write_project(
         output,
-        entities=tuple(sorted(entities)),
+        entities=tuple(sorted(corpus["entities"])),
         columns=corpus["columns"],
         profile=profile.read_text(encoding="utf-8"),
         loader=_DROP_LOADER,
     )
-    facts = ("source", "files", "file_bytes", "corpus_bytes", "bucket")
-    rows = {name: entity["rows"] for name, entity in entities.items()}
-    expected = _expected(corpus["aggregates"], rows, {key: corpus[key] for key in facts})
     _write(output / "expected.json", json.dumps(expected, indent=2, sort_keys=True) + "\n")
     return expected
+
+
+def dropped_expected(corpus: dict) -> dict:
+    """What Silver and Gold must hold after one load of the dropped `corpus`."""
+    entities = corpus["entities"]
+    for name, entity in entities.items():
+        if entity["prefix"] != f"{SOURCE}/{name}/":
+            raise ValueError(f"entity {name} must sit under {SOURCE}/{name}/, where Silver reads it")
+    facts = ("source", "files", "file_bytes", "corpus_bytes", "bucket")
+    rows = {name: entity["rows"] for name, entity in entities.items()}
+    return _expected(corpus["aggregates"], rows, {key: corpus[key] for key in facts})
 
 
 def _expected(aggregates: dict, rows: dict[str, int], facts: dict) -> dict:
