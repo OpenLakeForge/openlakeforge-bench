@@ -70,28 +70,32 @@ def cloud_ladder(
 
             loaded: list[dict[str, Any]] = []
             ceiling: dict[str, Any] = {"kind": "not_reached"}
-            for copies in steps:
-                if loaded:
-                    last = loaded[-1]
-                    predicted = last["etl_seconds"] * copies / last["files"]
-                    if predicted > max_step_hours * 3600:
-                        ceiling = {"kind": "predicted", "files": copies, "predicted_etl_seconds": round(predicted)}
+            try:
+                for copies in steps:
+                    if loaded:
+                        last = loaded[-1]
+                        predicted = last["etl_seconds"] * copies / last["files"]
+                        if predicted > max_step_hours * 3600:
+                            ceiling = {"kind": "predicted", "files": copies, "predicted_etl_seconds": round(predicted)}
+                            break
+                    with record.timed(f"step_{copies}_stage", files=copies) as detail:
+                        corpus = stage(copies)
+                        detail.update(corpus_bytes=corpus["corpus_bytes"], file_bytes=corpus["file_bytes"])
+                    if sorted(corpus["entities"]) != sorted(entities):
+                        raise BenchError(
+                            f"the corpus has entities {sorted(corpus['entities'])}, the deployed project "
+                            f"{sorted(entities)}: stage with --entities {len(entities)}"
+                        )
+                    try:
+                        loaded.append(_load(record, target, cfg, sampler, catalog, idle, product, copies, corpus))
+                    # Any failed load is the ceiling: an OOM kill, a deadline, a Dagster endpoint that did not answer.
+                    except Exception as exc:  # noqa: BLE001
+                        ceiling = {"kind": "failed", "files": copies, "corpus_bytes": corpus["corpus_bytes"]}
+                        ceiling["error"] = str(exc) or type(exc).__name__
                         break
-                with record.timed(f"step_{copies}_stage", files=copies) as detail:
-                    corpus = stage(copies)
-                    detail.update(corpus_bytes=corpus["corpus_bytes"], file_bytes=corpus["file_bytes"])
-                if sorted(corpus["entities"]) != sorted(entities):
-                    raise BenchError(
-                        f"the corpus has entities {sorted(corpus['entities'])}, the deployed project "
-                        f"{sorted(entities)}: stage with --entities {len(entities)}"
-                    )
-                try:
-                    loaded.append(_load(record, target, cfg, sampler, catalog, idle, product, copies, corpus))
-                except BenchError as exc:
-                    ceiling = {"kind": "failed", "files": copies, "corpus_bytes": corpus["corpus_bytes"]}
-                    ceiling["error"] = str(exc)
-                    break
-            record.fact("ladder", {"steps": loaded, "ceiling": ceiling, "max_step_hours": max_step_hours})
+            finally:
+                # Written even when staging stops the ladder, so the summary still shows the sizes that loaded.
+                record.fact("ladder", {"steps": loaded, "ceiling": ceiling, "max_step_hours": max_step_hours})
 
 
 def _load(

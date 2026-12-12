@@ -148,3 +148,42 @@ def test_the_summary_shows_each_size_and_the_ceiling(tmp_path: Path) -> None:
 
     assert "| 4 | 0.04 | 600.0 s | 0.24 | 0.15 EUR | 3.75 EUR |" in output
     assert "Ceiling, measured: 20 files failed: OOMKilled" in output
+
+
+def test_a_load_that_fails_outside_the_harness_is_still_the_ceiling(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unreachable(*args: Any) -> dict[str, Any]:
+        raise RuntimeError("Dagster endpoint did not become reachable.")
+
+    sample = CloudSample(at=time.time(), cpu_cores=1.0, memory_bytes=0, nodes={"dev1-xl": 2})
+    monkeypatch.setattr(ladder, "_inventory_reader", lambda cfg: lambda: replace(sample, at=time.time()))
+    monkeypatch.setattr(ladder, "_load", unreachable)
+
+    @contextmanager
+    def session(_root: Path) -> Iterator[Any]:
+        yield SimpleNamespace(inventory=SimpleNamespace(default_product=SimpleNamespace(id="trip_summary")))
+
+    def stage(copies: int) -> dict[str, Any]:
+        if copies == 20:
+            raise BenchError("the drop does not match: 0 missing or wrong-sized, 80 unexpected")
+        return {"entities": {"trips_00": {}}, "corpus_bytes": copies * FILE_BYTES, "file_bytes": FILE_BYTES}
+
+    record = BenchRecord("cloud-ladder-c", environment={})
+    target = Target(project_root=tmp_path, cluster_name="", kubeconfig_path=tmp_path / "k", output_dir=tmp_path)
+    arguments: dict[str, Any] = dict(
+        session=session, entities=["trips_00"], stage=stage, catalog=_catalog(tmp_path), idle_seconds=0
+    )
+    ladder.cloud_ladder(record, target, steps=(4,), sample_interval=0.01, max_step_hours=18.0, **arguments)
+    failed = {item.name: item.detail for item in record.measurements}["ladder"]["ceiling"]
+
+    assert failed["kind"] == "failed" and "reachable" in failed["error"]
+
+    # A staging failure stops the ladder, and the fact is still written.
+    record = BenchRecord("cloud-ladder-c", environment={})
+    monkeypatch.setattr(ladder, "_load", lambda *args: {"files": 4, "corpus_bytes": 4 * FILE_BYTES, "etl_seconds": 1.0})
+    with pytest.raises(BenchError, match="unexpected"):
+        ladder.cloud_ladder(record, target, steps=(4, 20), sample_interval=0.01, max_step_hours=18.0, **arguments)
+    stopped = {item.name: item.detail for item in record.measurements}["ladder"]
+
+    assert [step["files"] for step in stopped["steps"]] == [4]
