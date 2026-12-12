@@ -282,7 +282,10 @@ the run before it starts.
 Scenario F prices one ETL of one size. Scenario G finds the largest corpus a stage loads: the ladder the GitHub and
 laptop runs stopped at a few GB, continued on Scaleway or OVHcloud from 40 GB until a step breaks. It runs on the
 stage and project scenario F deployed (the same profile at the `large` sizes, the same node pool), so do F's
-"Before the first run" and steps 1, 2 and 4 first. It does not deploy anything.
+"Before the first run" and steps 1 to 4 first, with one change: stage the first ladder size in step 3 (`--copies 4`
+instead of `--target-tb 1`). The staging script only adds files and refuses a bucket that holds more than it was
+asked for, so a bucket left at a larger size must be emptied first (`stage_parquet_corpus.py --delete`). It does
+not deploy anything.
 
 **What it measures.** `--idle-seconds` (300) of nothing first, for the hourly rate idle. Then, for each file count in
 `--steps` (default `4 20 100 200 400 800`, 10 GB a file, so 40 GB to 8 TB):
@@ -309,7 +312,8 @@ twice. Storage adds up: overwrite keeps the previous Silver files until their sn
 the catalog's object storage price. Run it in one session and empty the bucket and destroy the stage the same day.
 
 ```bash
-# After scenario F's steps 1, 2 and 4: the seed, the stage, the project deployed. The S3 keys are for staging.
+# After scenario F's steps 1 to 4, step 3 at --copies 4: the seed, the stage, the project deployed.
+# The S3 keys are for staging.
 AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... \
 PYTHONPATH=~/src/openlakeforge-bench uv run --project tools/olf --locked python -m olf_bench cloud-ladder \
   --provider scaleway --project-root ~/olf-cost-scw --seed .tmp/taxi/seed.parquet \
