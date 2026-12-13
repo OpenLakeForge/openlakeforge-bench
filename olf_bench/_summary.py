@@ -80,6 +80,12 @@ def _ladder(document: Mapping[str, Any]) -> list[str]:
             f"Ceiling, predicted: {ceiling['files']} files would take about"
             f" {_seconds(ceiling.get('predicted_etl_seconds'))}, past {ladder.get('max_step_hours')} h; not run.",
         ]
+    elif kind == "interrupted":
+        lines += [
+            "",
+            f"Not finished: staging {ceiling['files']} files stopped the ladder:"
+            f" {_cell(str(ceiling.get('error', '')))}",
+        ]
     else:
         lines += ["", "No ceiling: every step loaded."]
     return lines

@@ -187,3 +187,38 @@ def test_a_load_that_fails_outside_the_harness_is_still_the_ceiling(
     stopped = {item.name: item.detail for item in record.measurements}["ladder"]
 
     assert [step["files"] for step in stopped["steps"]] == [4]
+    assert stopped["ceiling"]["kind"] == "interrupted" and stopped["ceiling"]["files"] == 20
+
+
+def test_a_step_with_an_unpriced_resource_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    @contextmanager
+    def client(_cfg: Any) -> Iterator[Any]:
+        yield None
+
+    monkeypatch.setattr(ladder, "dagster_client", client)
+    monkeypatch.setattr(ladder._pipeline, "run_job", lambda *args, **kwargs: None)
+    monkeypatch.setattr(ladder, "postgres_snapshot", lambda cfg: None)
+    monkeypatch.setattr(ladder, "record_postgres", lambda *args: None)
+    monkeypatch.setattr(ladder, "_record_run", lambda *args: None)
+    monkeypatch.setattr(ladder, "_check_tables", lambda *args, **kwargs: {})
+    monkeypatch.setattr(ladder, "dropped_expected", lambda corpus: {})
+    # A node type the catalog has no price for appears during the run.
+    sampler = SimpleNamespace(
+        samples=[CloudSample(at=time.time() - 10, cpu_cores=1.0, memory_bytes=0, nodes={"gp1-xs": 1})]
+    )
+    target = Target(project_root=tmp_path, cluster_name="", kubeconfig_path=tmp_path / "k", output_dir=tmp_path)
+    corpus = {"corpus_bytes": 4 * FILE_BYTES, "file_bytes": FILE_BYTES}
+    product = SimpleNamespace(id="trip_summary", job_name="trip_summary_pipeline")
+
+    with pytest.raises(BenchError, match="no catalog price for gp1-xs"):
+        ladder._load(
+            BenchRecord("cloud-ladder-c", environment={}),
+            target,
+            None,
+            sampler,
+            _catalog(tmp_path),
+            {},
+            product,
+            4,
+            corpus,  # type: ignore[arg-type]
+        )
