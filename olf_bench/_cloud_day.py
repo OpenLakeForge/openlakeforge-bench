@@ -237,13 +237,14 @@ def cloud_day(
         # What both stages hold at the end, held all day: one delivery early, a small share of the day's storage.
         held = _cost.StorageTimeline(((start, sum(storage.values())),))
         day = _cost.window_cost(_priced(sampler), catalog, start, end, held)
-        record.fact("inventory_at_end", _describe(reader()))
         record.fact("day_cost", day)
         delta_bytes = int(delivery.get("file_bytes", 0)) * plan.delta_files
         record.fact(
             "month",
             month_estimate(day, catalog, storage=storage, delta_bytes=delta_bytes, dev_iterations=plan.dev_iterations),
         )
+        # Last: a failed census must not lose the costs of a paid day.
+        record.fact("inventory_at_end", _describe(reader()))
         if day.get("unpriced"):
             # Every number is kept; the run fails so a partial price is never read as the price, as in scenario F.
             raise BenchError(f"no catalog price for {', '.join(day['unpriced'])}; add it to the price catalog")
