@@ -234,7 +234,9 @@ def cloud_day(
         bi.stop()
         bi_thread.join(timeout=plan.bi_interval_seconds + 600)
         record.fact("bi", bi.summary())
-        day = _cost.window_cost(_priced(sampler), catalog, start, end)
+        # What both stages hold at the end, held all day: one delivery early, a small share of the day's storage.
+        held = _cost.StorageTimeline(((start, sum(storage.values())),))
+        day = _cost.window_cost(_priced(sampler), catalog, start, end, held)
         record.fact("inventory_at_end", _describe(reader()))
         record.fact("day_cost", day)
         delta_bytes = int(delivery.get("file_bytes", 0)) * plan.delta_files
@@ -242,6 +244,9 @@ def cloud_day(
             "month",
             month_estimate(day, catalog, storage=storage, delta_bytes=delta_bytes, dev_iterations=plan.dev_iterations),
         )
+        if day.get("unpriced"):
+            # Every number is kept; the run fails so a partial price is never read as the price, as in scenario F.
+            raise BenchError(f"no catalog price for {', '.join(day['unpriced'])}; add it to the price catalog")
 
 
 def month_estimate(
@@ -263,6 +268,8 @@ def month_estimate(
     """
     if day.get("total") is None:
         return {"total": None, "error": "the day was not priced"}
+    if day.get("unpriced"):
+        return {"total": None, "error": f"no catalog price for {', '.join(day['unpriced'])}"}
     hours = day["seconds"] / 3600
     compute_per_hour = (day["total"] - day["by_item"].get("object_storage", 0.0)) / hours
     prod_bronze, prod_silver = storage.get("prod_bronze", 0), storage.get("prod_silver", 0)
@@ -361,7 +368,7 @@ def _event(record: BenchRecord, name: str, body: Callable[[dict[str, Any]], None
     try:
         with record.timed(name) as detail:
             body(detail)
-    except BenchError:
+    except Exception:  # noqa: BLE001 - a Dagster or e2e error is the event's result too; an interrupt still stops
         pass
 
 

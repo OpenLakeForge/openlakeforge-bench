@@ -48,7 +48,7 @@ def _day(
         stage = args[-1]
         ran.append((f"load_{stage}", tags))
         if stage == fail:
-            raise BenchError(f"{stage} run failed")
+            raise RuntimeError(f"{stage} run failed")  # not a BenchError, as a Dagster client error is not
         args[2][f"{stage}_bronze"] = corpus["corpus_bytes"]
         args[2][f"{stage}_silver"] = corpus["corpus_bytes"] // 2
 
@@ -104,6 +104,7 @@ def test_the_day_runs_its_events_in_order(tmp_path: Path, monkeypatch: pytest.Mo
     assert bi["rounds"] == 1 and bi["queries"] == len(day.BI_QUERIES) and bi["failures"] == 0
     assert all("olf_prod.trip_summary" in sql for name, sql in ran if name == "bi")
     assert measured["month"].detail["total"] > 0
+    assert measured["day_cost"].detail["by_item"]["object_storage"] > 0
 
 
 def test_a_failed_event_is_recorded_and_the_day_goes_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -162,6 +163,14 @@ def test_an_unpriced_day_gives_no_month(tmp_path: Path) -> None:
     )
 
     assert month["total"] is None
+
+
+def test_a_day_with_an_unpriced_resource_gives_no_month(tmp_path: Path) -> None:
+    priced_day = {"seconds": 10, "total": 1.0, "by_item": {}, "unpriced": ["gp1-xs"]}
+
+    month = day.month_estimate(priced_day, _catalog(tmp_path), storage={}, delta_bytes=0, dev_iterations=1)
+
+    assert month["total"] is None and "gp1-xs" in month["error"]
 
 
 def test_the_summary_shows_the_day_and_the_month(tmp_path: Path) -> None:
