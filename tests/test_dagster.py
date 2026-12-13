@@ -8,9 +8,9 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from olf.infra import access
 
 import olf_bench._dagster as bench_dagster
-from olf.infra import access
 
 
 def test_the_dagster_route_is_revivable(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -26,7 +26,11 @@ def test_the_dagster_route_is_revivable(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(bench_dagster, "cfg_environ", lambda cfg: {})
     monkeypatch.setattr(bench_dagster, "expected_repository_location_names", lambda cfg: [])
     cfg = SimpleNamespace(
-        dagster_local_port=13000, env="scaleway", namespace="olf-dev", platform_namespace="olf-system", kube_context=None
+        dagster_local_port=13000,
+        env="scaleway",
+        namespace="olf-dev",
+        platform_namespace="olf-system",
+        kube_context=None,
     )
 
     with bench_dagster.dagster_client(cfg):  # type: ignore[arg-type]  # only the fields the route reads
