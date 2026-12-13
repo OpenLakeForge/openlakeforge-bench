@@ -226,12 +226,14 @@ Two limits no size changes:
 | Limit | Effect at 1 TB |
 | --- | --- |
 | 4 entities in parallel in one domain's Floe Job | 250 GB per entity, read file after file. Floe reads 1 million rows at a time |
-| No ephemeral-storage request on the Floe Job (dagster-floe has no field for it) | Floe downloads each file to a temp dir and spills its accepted chunks there until the file ends: about twice a 10 GB file per entity, four at once, on the root disk of the node that runs the Job. Check that node's free disk before the run |
+| No ephemeral-storage request on the Floe Job (dagster-floe has no field for it) | Floe downloads each file to a temp dir and spills its accepted chunks there until the file ends, four entities at once, on the root disk of the node that runs the Job. With 10 GB files that passed 130 GB and the Job was evicted, on Kapsule's 20 GB default root and on a 150 GB one (OpenLakeForge/openlakeforge#1830). 1 GB files (`--size-gb 1`) load on both clouds: use them, and ten times the file counts |
 
 The large sizes request about 20 GiB and 4 CPUs for Trino and 16 GiB and 4 CPUs for the Floe Job, beside the rest of
 the stack, so the default pools (2 × DEV1-XL, 2 × b3-16) are too small. The node pool is fixed, with no autoscaling,
 and OpenLakeForge sizes it from `query.size` (`release/node-sizes.yaml`): at `large`, 3 × PRO2-S on Scaleway and
-3 × b3-32 on OVHcloud. Both types are priced in `prices/`.
+3 × b3-32 on OVHcloud. Both types are priced in `prices/`. Three b3-32 need 96 GB of RAM, past the 90 GB a standard
+OVHcloud project may use in GRA11, and the foundation fails with `InsufficientRAMQuota`: the live OVHcloud runs used
+2 × b3-32, so their capacity is two thirds of Scaleway's.
 
 Calibrate before paying for a terabyte: run the same commands with `--copies 4` (40 GB, one file per entity),
 then `--copies 20`, and read `etl.seconds` per TB. If it extrapolates past the large limits, stop and say so.
@@ -288,7 +290,8 @@ asked for, so a bucket left at a larger size must be emptied first (`stage_parqu
 not deploy anything.
 
 **What it measures.** `--idle-seconds` (300) of nothing first, for the hourly rate idle. Then, for each file count in
-`--steps` (default `4 20 100 200 400 800`, 10 GB a file, so 40 GB to 8 TB):
+`--steps` (default `4 20 100 200 400 800`, 10 GB a file, so 40 GB to 8 TB; with the 1 GB files the eviction above
+calls for, `40 200 1000 2000 4000 8000`):
 
 1. the Bronze bucket is re-staged at that many files with `scripts/stage_parquet_corpus.py`, which adds the missing
    files server-side and rewrites the delivery manifests. Its log is `stage-<files>.log` beside the result;
