@@ -78,14 +78,19 @@ def cloud_ladder(
                         if predicted > max_step_hours * 3600:
                             ceiling = {"kind": "predicted", "files": copies, "predicted_etl_seconds": round(predicted)}
                             break
-                    with record.timed(f"step_{copies}_stage", files=copies) as detail:
-                        corpus = stage(copies)
-                        detail.update(corpus_bytes=corpus["corpus_bytes"], file_bytes=corpus["file_bytes"])
-                    if sorted(corpus["entities"]) != sorted(entities):
-                        raise BenchError(
-                            f"the corpus has entities {sorted(corpus['entities'])}, the deployed project "
-                            f"{sorted(entities)}: stage with --entities {len(entities)}"
-                        )
+                    try:
+                        with record.timed(f"step_{copies}_stage", files=copies) as detail:
+                            corpus = stage(copies)
+                            detail.update(corpus_bytes=corpus["corpus_bytes"], file_bytes=corpus["file_bytes"])
+                        if sorted(corpus["entities"]) != sorted(entities):
+                            raise BenchError(
+                                f"the corpus has entities {sorted(corpus['entities'])}, the deployed project "
+                                f"{sorted(entities)}: stage with --entities {len(entities)}"
+                            )
+                    except BaseException as exc:
+                        # An operator error, not a ceiling: the ladder stops, and says it did not finish.
+                        ceiling = {"kind": "interrupted", "files": copies, "error": str(exc) or type(exc).__name__}
+                        raise
                     try:
                         loaded.append(_load(record, target, cfg, sampler, catalog, idle, product, copies, corpus))
                     # Any failed load is the ceiling: an OOM kill, a deadline, a Dagster endpoint that did not answer.
@@ -125,6 +130,9 @@ def _load(
             storage = _cost.StorageTimeline(((start, corpus_bytes),))
             run = _cost.window_cost(_priced(sampler), catalog, start, end, storage)
             detail["cost"] = _cost.etl_cost(run, idle, corpus_bytes=corpus_bytes)
+    if run.get("unpriced"):
+        # A resource that appeared during the run has no price: the step's total is partial, so the step fails.
+        raise BenchError(f"no catalog price for {', '.join(run['unpriced'])}; add it to the price catalog")
     with record.timed(f"step_{copies}_tables") as checked:
         checked.update(_check_tables(cfg, expected, tolerance=CORPUS_SUM_TOLERANCE))
     seconds = end - start

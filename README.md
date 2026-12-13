@@ -308,6 +308,7 @@ then the ceiling:
 | `failed` | A step failed: an OOM kill, a Floe or Dagster deadline, a Trino memory limit or a wrong total. The step and its error are recorded, the size before it is the largest that loaded, and the command exits 1 |
 | `predicted` | The next step, extrapolated from the last one's time per file, would pass `--max-step-hours` (default 18, the `large` Floe Job deadline). It is not run, so it is not paid for |
 | `not_reached` | Every step loaded. Add larger steps |
+| `interrupted` | Staging a step failed, or its corpus did not match the project: an operator error, not a ceiling. The sizes before it are kept and the command exits 1 |
 
 **Cost.** Each step costs its ETL time at the pool's rate, so the ladder costs about what its largest step costs,
 twice. Storage adds up: overwrite keeps the previous Silver files until their snapshots expire, so a full ladder to
