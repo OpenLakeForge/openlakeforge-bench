@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -363,6 +365,93 @@ def cloud_cost_command(
         idle_before_seconds=idle_before_seconds,
         corpus_bytes=expected["corpus_bytes"],
         files=expected["files"],
+    )
+
+
+@app.command("cloud-ladder")
+def cloud_ladder_command(
+    provider: str = typer.Option(..., "--provider", help="The deployed stage's cloud: scaleway or ovhcloud."),
+    steps: str = typer.Option(
+        "4 20 100 200 400 800", "--steps", help="Space-separated file counts to load, ascending (10 GB per file)."
+    ),
+    seed: Path = typer.Option(..., "--seed", help="The seed file from prepare_taxi_parquet.py."),  # noqa: B008
+    bucket: str = typer.Option(..., "--bucket", help="The stage's Bronze bucket."),
+    endpoint_url: str = typer.Option(..., "--endpoint-url", help="The provider's S3 endpoint for that bucket."),
+    region: str = typer.Option(..., "--region", help="The bucket's region."),
+    idle_seconds: int = typer.Option(300, "--idle-seconds", min=0, help="Idle time first, for the hourly rate."),
+    max_step_hours: float = typer.Option(
+        18.0, "--max-step-hours", help="Skip a step whose extrapolated ETL time passes this (the large Floe deadline)."
+    ),
+    sample_interval: float = typer.Option(15.0, "--sample-interval", help="Seconds between inventory samples."),
+    job_timeout_seconds: int = typer.Option(86400, "--job-timeout-seconds", help="Limit for each step's run."),
+    prices: Path | None = typer.Option(  # noqa: B008
+        None, "--prices", help="Price catalog; defaults to prices/<provider>.yaml."
+    ),
+    output: str = typer.Option("", "--output", help=_OUTPUT_HELP),
+    project_root: str = typer.Option(
+        "", "--project-root", help="The project cloud-cost-project wrote, deployed; defaults to the current directory."
+    ),
+) -> None:
+    """Scenario G: scenario F's ETL at growing corpus sizes on one deployed stage, until a step fails."""
+    import json
+
+    import olf_bench as bench
+    from olf_bench._cost import PriceCatalog, catalog_for
+
+    if provider not in ("scaleway", "ovhcloud"):
+        raise typer.Exit(code=fail("--provider must be scaleway or ovhcloud."))
+    counts = [int(value) for value in steps.split()]
+    if not counts or counts[0] < 1 or counts != sorted(set(counts)):
+        raise typer.Exit(code=fail("--steps must be file counts, ascending, each once."))
+    root = Path(project_root or ".").resolve()
+    expected_path = root / "expected.json"
+    if not expected_path.is_file():
+        raise typer.Exit(code=fail(f"{expected_path} is missing; write the project with cloud-cost-project."))
+    entities = [name.split(".", 1)[1] for name in json.loads(expected_path.read_text(encoding="utf-8"))["silver"]]
+    catalog = PriceCatalog.load(prices) if prices else catalog_for(provider)
+    if catalog.provider != provider:
+        raise typer.Exit(code=fail(f"the price catalog is for {catalog.provider}, not {provider}."))
+    # Taken now: the stage session changes the environment, and the staging script needs the operator's S3 keys.
+    environ = dict(os.environ)
+
+    def stager(output_dir: Path) -> Callable[[int], dict]:
+        script = Path(bench.__file__).resolve().parent.parent / "scripts" / "stage_parquet_corpus.py"
+
+        def stage(copies: int) -> dict:
+            manifest = output_dir / f"corpus-{copies}.json"
+            argv = ["uv", "run", "--no-project", str(script), "--data", str(seed.resolve()), "--copies", str(copies)]
+            argv += ["--entities", str(len(entities)), "--bucket", bucket, "--endpoint-url", endpoint_url]
+            argv += ["--region", region, "--output", str(manifest)]
+            output_dir.mkdir(parents=True, exist_ok=True)
+            with (output_dir / f"stage-{copies}.log").open("w", encoding="utf-8") as log_file:
+                done = subprocess.run(argv, env=environ, stdout=log_file, stderr=subprocess.STDOUT, check=False)
+            if done.returncode:
+                raise bench.BenchError(f"staging {copies} files failed ({done.returncode}); see stage-{copies}.log")
+            return dict(json.loads(manifest.read_text(encoding="utf-8")))
+
+        return stage
+
+    _run(
+        f"cloud-ladder-{provider}",
+        str(root),
+        "",
+        output,
+        lambda record, target, session: bench.cloud_ladder(
+            record,
+            target,
+            session=session,
+            steps=counts,
+            entities=entities,
+            stage=stager(target.output_dir),
+            catalog=catalog,
+            idle_seconds=idle_seconds,
+            sample_interval=sample_interval,
+            max_step_hours=max_step_hours,
+        ),
+        provider=provider,
+        job_timeout_seconds=job_timeout_seconds,
+        steps=counts,
+        max_step_hours=max_step_hours,
     )
 
 

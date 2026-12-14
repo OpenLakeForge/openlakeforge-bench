@@ -49,7 +49,50 @@ def _one(path: Path, document: Mapping[str, Any]) -> str:
             )
             + " |"
         )
-    return "\n".join(lines + _breakdown(document) + _postgres(document) + _cost(document)) + "\n"
+    return "\n".join(lines + _breakdown(document) + _postgres(document) + _cost(document) + _ladder(document)) + "\n"
+
+
+def _ladder(document: Mapping[str, Any]) -> list[str]:
+    """Scenario G: each size that loaded, its throughput and cost, then where the ladder stopped and why."""
+    ladder = next((item["detail"] for item in document.get("measurements", []) if item.get("name") == "ladder"), None)
+    if not isinstance(ladder, Mapping):
+        return []
+    lines = [
+        "",
+        "| Files | TB | ETL | TB per hour | ETL cost | Per TB |",
+        "| ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for step in ladder.get("steps", []):
+        cost = step.get("cost") or {}
+        currency = cost.get("currency", "")
+        lines.append(
+            f"| {step['files']} | {step['corpus_bytes'] / 1e12:.2f} | {_seconds(step.get('etl_seconds'))}"
+            f" | {_plain(step.get('tb_per_hour'))}"
+            f" | {_money(cost.get('total'), currency)} | {_money(cost.get('per_tb'), currency)} |"
+        )
+    ceiling = ladder.get("ceiling", {})
+    kind = ceiling.get("kind")
+    if kind == "failed":
+        lines += ["", f"Ceiling, measured: {ceiling['files']} files failed: {_cell(str(ceiling.get('error', '')))}"]
+    elif kind == "predicted":
+        lines += [
+            "",
+            f"Ceiling, predicted: {ceiling['files']} files would take about"
+            f" {_seconds(ceiling.get('predicted_etl_seconds'))}, past {ladder.get('max_step_hours')} h; not run.",
+        ]
+    elif kind == "interrupted":
+        lines += [
+            "",
+            f"Not finished: staging {ceiling['files']} files stopped the ladder:"
+            f" {_cell(str(ceiling.get('error', '')))}",
+        ]
+    else:
+        lines += ["", "No ceiling: every step loaded."]
+    return lines
+
+
+def _money(value: float | None, currency: str) -> str:
+    return "" if value is None else f"{value:,.2f} {currency}"
 
 
 def _cost(document: Mapping[str, Any]) -> list[str]:
