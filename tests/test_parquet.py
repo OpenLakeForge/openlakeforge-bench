@@ -60,7 +60,7 @@ def test_the_file_ships_in_the_bronze_examples_and_expected_json_names_what_gold
 
 
 def test_every_manifest_column_is_a_nullable_contract_column(tmp_path: Path) -> None:
-    contract = (_write_project(tmp_path) / "lakehouse_code/silver/mobility/contracts/floe/trips.yml").read_text()
+    contract = (_write_project(tmp_path) / "lakehouse_code/silver/mobility/contracts/trips.yml").read_text()
 
     assert 'name: "pickup_at", type: "datetime", nullable: true' in contract
     assert contract.count("nullable: true") == len(MANIFEST["columns"])

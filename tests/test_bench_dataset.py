@@ -64,7 +64,7 @@ def test_primary_keys_come_from_the_floe_contracts(external_project: Path) -> No
 
 
 def test_a_composite_key_cannot_be_scaled(external_project: Path) -> None:
-    contract = external_project / "lakehouse_code/silver/sales/contracts/floe/orders.yml"
+    contract = external_project / "lakehouse_code/silver/sales/contracts/orders.yml"
     contract.write_text(
         contract.read_text().replace('primary_key: ["order_id"]', 'primary_key: ["order_id", "customer_id"]')
     )
@@ -74,7 +74,7 @@ def test_a_composite_key_cannot_be_scaled(external_project: Path) -> None:
 
 
 def test_a_non_string_key_cannot_be_suffixed(external_project: Path) -> None:
-    contract = external_project / "lakehouse_code/silver/sales/contracts/floe/orders.yml"
+    contract = external_project / "lakehouse_code/silver/sales/contracts/orders.yml"
     contract.write_text(
         contract.read_text().replace('{ name: "order_id", type: "string"', '{ name: "order_id", type: "integer"')
     )

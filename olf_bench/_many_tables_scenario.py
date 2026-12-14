@@ -27,7 +27,7 @@ from olf.infra.e2e._trino import stage_catalog_name, trino_query
 
 from olf_bench import _pipeline, _resources
 from olf_bench._dagster import dagster_client
-from olf_bench._many_tables import generate
+from olf_bench._many_tables import generate, mart_name
 from olf_bench._postgres_stats import record_postgres
 from olf_bench._postgres_stats import snapshot as postgres_snapshot
 from olf_bench._record import BenchError, BenchRecord
@@ -182,12 +182,12 @@ def check_gold(rows: Sequence[tuple[str, int]], expected: Mapping[str, Any], *, 
     want = {table: expected["rows_per_table"] for table in domain_tables}
     repeated = sorted({table for table, _ in rows if sum(other == table for other, _ in rows) > 1})
     if repeated:
-        raise BenchError(f"{product}_gold.mart_table_rows lists {repeated} more than once")
+        raise BenchError(f"{product}_gold.{mart_name(product)} lists {repeated} more than once")
     rows_by_table = dict(rows)
     if rows_by_table != want:
         missing = sorted(set(want) - set(rows_by_table))
         wrong = sorted(t for t in rows_by_table if want.get(t) != rows_by_table[t])
-        raise BenchError(f"{product}_gold.mart_table_rows: missing {missing or 'none'}, wrong {wrong or 'none'}")
+        raise BenchError(f"{product}_gold.{mart_name(product)}: missing {missing or 'none'}, wrong {wrong or 'none'}")
 
 
 def _check_tables(cfg: E2EConfig, expected: Mapping[str, Any]) -> dict[str, Any]:

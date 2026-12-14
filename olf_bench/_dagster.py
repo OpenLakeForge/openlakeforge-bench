@@ -23,6 +23,8 @@ def dagster_client(cfg: E2EConfig) -> Iterator[DagsterClient]:
         namespace=cfg.namespace,
         local_port=cfg.dagster_local_port,
         log_path=f"/tmp/openlakeforge-{cfg.env}-bench-dagster-port-forward.log",
+        # A step's run holds the route for hours; a dead kubectl forward would leave the poll on a closed port.
+        revivable=True,
         shared_namespace=cfg.platform_namespace,
         kube_context=cfg.kube_context,
         environ=cfg_environ(cfg),

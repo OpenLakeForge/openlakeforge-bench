@@ -58,6 +58,10 @@ def product_name(domain: str) -> str:
     return f"profile_{domain.removeprefix('synth_')}"
 
 
+def mart_name(product: str) -> str:
+    return f"mart_{product}_table_rows"
+
+
 def plan(*, tables: int, domains: int, seed: int) -> list[Table]:
     """Spread `tables` over `domains` as evenly as possible, each table with seeded columns."""
     if domains < 1 or tables < domains:
@@ -109,34 +113,43 @@ def generate(output: Path, *, tables: int, domains: int, rows: int, seed: int = 
 
     _write(output / "openlakeforge.yaml", _PROFILE)
     _write(code / "governance.yml", _governance(sorted(by_domain)))
-    _write(code / "definitions.py", _DEFINITIONS)
     for package in (
         "",
         "bronze",
         "silver",
         "gold",
         "pipelines",
-        "pipelines/dagster",
         "dashboards",
         "dashboards/superset",
     ):
         _write(code / package / "__init__.py", "")
     _write(code / "silver" / "floe.yml", _FLOE)
     _write(code / "silver" / "sources.yml", _sources(sorted(by_domain)))
+    gold = code / "gold"
+    _write(gold / "dbt_project.yml", _dbt_project(sorted(by_domain)))
+    _write(
+        gold / "packages.yml",
+        "packages:\n  - local: \"{{ env_var('OPENLAKEFORGE_DBT_PACKAGES_DIR') }}/openlakeforge_dbt\"\n",
+    )
+    _write(gold / "macros" / "generate_schema_name.sql", _SCHEMA_NAME_MACRO)
+    _write(code / "pipelines" / "definitions.py", _CODE_LOCATION)
+    _write(code / "pipelines" / "products.py", _products(sorted(by_domain)))
 
     expected: dict = {"seed": seed, "rows_per_table": rows, "domains": len(by_domain), "tables": {}}
     for domain, members in sorted(by_domain.items()):
         source = source_name(domain)
         product = product_name(domain)
+        # dbt model names are unique across the one Gold project, so each product's mart carries its own.
+        mart = mart_name(product)
         bronze = code / "bronze" / source
         _write(bronze / "source.yaml", _source(source, members))
         _write(bronze / "dlt" / "__init__.py", "")
         _write(bronze / "dlt" / f"{source}.py", _loader(source, members))
         silver = code / "silver" / domain
         _write(silver / "__init__.py", "")
-        _write(silver / "contracts" / "floe" / "_domain.yml", _domain(domain))
+        _write(silver / "domain.yml", _domain(domain))
         for table in members:
-            _write(silver / "contracts" / "floe" / f"{table.name}.yml", _entity(table))
+            _write(silver / "contracts" / f"{table.name}.yml", _entity(table))
             data = _csv(table, rows=rows, seed=seed)
             _write(bronze / "examples" / f"{table.name}.csv", data)
             expected["tables"][f"{domain}_silver.{table.name}"] = {
@@ -145,18 +158,10 @@ def generate(output: Path, *, tables: int, domains: int, rows: int, seed: int = 
                 "columns": len(table.columns),
                 "sha256": hashlib.sha256(data.encode()).hexdigest(),
             }
-        gold = code / "gold" / product
-        _write(gold / "__init__.py", "")
-        _write(gold / "dbt" / "dbt_project.yml", _dbt_project(domain, product))
-        _write(
-            gold / "dbt" / "packages.yml",
-            "packages:\n  - local: \"{{ env_var('OPENLAKEFORGE_DBT_PACKAGES_DIR') }}/openlakeforge_dbt\"\n",
-        )
-        _write(gold / "dbt" / "models" / "sources.yml", _dbt_sources(domain, members))
-        _write(gold / "dbt" / "models" / "gold" / "schema.yml", _DBT_SCHEMA)
-        _write(gold / "dbt" / "models" / "gold" / "mart_table_rows.sql", _mart(members))
-        _write(code / "pipelines" / "dagster" / f"{product}.py", _pipeline(domain, product, members))
-        expected.setdefault("gold", {})[f"{product}_gold.mart_table_rows"] = {
+        _write(gold / "models" / "_sources" / f"{domain}.yml", _dbt_sources(domain, members))
+        _write(gold / "models" / product / "schema.yml", _dbt_schema(product))
+        _write(gold / "models" / product / f"{mart}.sql", _mart(domain, members))
+        expected.setdefault("gold", {})[f"{product}_gold.{mart}"] = {
             "rows": len(members),
             "row_count_per_table": rows,
         }
@@ -176,7 +181,7 @@ def _csv(table: Table, *, rows: int, seed: int) -> str:
 
 
 _PROFILE = """\
-apiVersion: openlakeforge.io/v1alpha1
+apiVersion: openlakeforge.io/v1beta1
 kind: DeploymentProfile
 
 metadata:
@@ -203,12 +208,11 @@ def _governance(domains: list[str]) -> str:
             f"  - name: {domain}",
             f"    displayName: Synthetic {domain.removeprefix('synth_')}",
             "    description: Generated domain for the many-table benchmark.",
-            "    status: active",
             "    products:",
             f"      - id: {product_name(domain)}",
             f"        displayName: Synthetic profile {domain.removeprefix('synth_')}",
             "        description: Row count of every table in the domain.",
-            "        status: active",
+            "        lifecycle: PRODUCTION",
         ]
     return "\n".join(lines) + "\n"
 
@@ -266,7 +270,7 @@ report:
 include:
   sources: "sources.yml"
   domains:
-    - "*/contracts/floe/_domain.yml"
+    - "*/domain.yml"
 """
 
 
@@ -287,6 +291,7 @@ def _sources(domains: list[str]) -> str:
 
 def _domain(domain: str) -> str:
     return f'''name: "{domain}"
+entities: "contracts/*.yml"
 defaults:
   incremental_mode: "none"
   sink:
@@ -315,28 +320,34 @@ def _entity(table: Table) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _dbt_project(domain: str, product: str) -> str:
-    return f"""name: {product}
+def _dbt_project(domains: list[str]) -> str:
+    products = "".join(f"    {product_name(domain)}:\n      +group: {product_name(domain)}\n" for domain in domains)
+    return f"""name: gold
 version: "1.0.0"
 config-version: 2
 
-profile: {product}
+profile: gold
 
 model-paths: ["models"]
-macro-paths: []
+macro-paths: ["macros"]
 target-path: "target"
 clean-targets: ["target", "dbt_packages"]
 
 models:
-  {product}:
+  gold:
     +database: "{{{{ env_var('OPENLAKEFORGE_CATALOG_NAME') }}}}"
     +materialized: table
     +on_table_exists: replace
-    +meta:
-      dagster:
-        group: {product}
-    gold:
-      +tags: ["{domain}", "{product}", "gold"]
+    +view_security: invoker
+    +access: private
+{products}"""
+
+
+# Each model's schema is its product folder's <product>_gold: dbt takes this macro only from the root project.
+_SCHEMA_NAME_MACRO = """\
+{% macro generate_schema_name(custom_schema_name, node) -%}
+  {{ openlakeforge_dbt.generate_schema_name(custom_schema_name, node) }}
+{%- endmacro %}
 """
 
 
@@ -345,7 +356,7 @@ def _dbt_sources(domain: str, tables: list[Table]) -> str:
         "version: 2",
         "",
         "sources:",
-        "  - name: silver",
+        f"  - name: {domain}",
         "    database: \"{{ env_var('OPENLAKEFORGE_CATALOG_NAME') }}\"",
         f"    schema: \"{{{{ env_var('OPENLAKEFORGE_CATALOG_SCHEMA_PREFIX', '') }}}}{domain}_silver\"",
         "    description: Generated Silver tables.",
@@ -355,18 +366,24 @@ def _dbt_sources(domain: str, tables: list[Table]) -> str:
     return "\n".join(lines) + "\n"
 
 
-_DBT_SCHEMA = """\
+def _dbt_schema(product: str) -> str:
+    return f"""\
 version: 2
 
+groups:
+  - name: {product}
+    owner:
+      name: {product}
+
 models:
-  - name: mart_table_rows
+  - name: {mart_name(product)}
     description: Row count of every Silver table in the domain, one row per table.
 """
 
 
-def _mart(tables: list[Table]) -> str:
+def _mart(domain: str, tables: list[Table]) -> str:
     selects = [
-        f"select '{table.name}' as table_name, count(*) as row_count from {{{{ source('silver', '{table.name}') }}}}"
+        f"select '{table.name}' as table_name, count(*) as row_count from {{{{ source('{domain}', '{table.name}') }}}}"
         for table in tables
     ]
     return (
@@ -376,90 +393,31 @@ def _mart(tables: list[Table]) -> str:
     )
 
 
-def _pipeline(domain: str, product: str, tables: list[Table]) -> str:
-    names = "".join(f'    "{table.name}",\n' for table in tables)
-    # `olf check project-code` reads the inputs from `<PRODUCT>_SILVER_INPUTS`.
-    inputs = f"{product.upper()}_SILVER_INPUTS"
-    return f'''from __future__ import annotations
-
-from openlakeforge_runtime.product_dagster import ProductDefinitionSpec, build_product_definitions
-
-{inputs} = (
-{names})
-
-{product.upper()}_GOLD_ASSETS = ("mart_table_rows",)
-
-defs = build_product_definitions(
-    ProductDefinitionSpec(
-        domain="{domain}",
-        product="{product}",
-        silver_inputs={inputs},
-        bronze_inputs=tuple(("{source_name(domain)}", table) for table in {inputs}),
-        gold_assets={product.upper()}_GOLD_ASSETS,
-    )
-)
-'''
-
-
-_DEFINITIONS = '''"""Aggregate Dagster definitions for the canonical lakehouse code location."""
+# The Dagster code location, as OpenLakeForge's own lakehouse_code/pipelines/definitions.py writes it.
+_CODE_LOCATION = '''\
+"""The Dagster code location: the module `definitions_module` in the deployment contract names."""
 
 from __future__ import annotations
 
-from importlib import import_module
-from pathlib import Path
-from pkgutil import iter_modules
+from openlakeforge_runtime.code_location import build_code_location
 
-from dagster import Definitions
-from openlakeforge_core import LakehouseInventory, load_lakehouse_inventory
+from lakehouse_code.pipelines.products import PRODUCTS
 
-import lakehouse_code.pipelines.dagster as dagster_pipelines
-from openlakeforge_runtime.product_dagster import (
-    SourceDefinitionSpec,
-    build_gold_maintenance_definitions,
-    build_maintenance_definitions,
-    build_silver_definitions,
-    build_source_definitions,
-)
-
-_LAKEHOUSE_CODE_ROOT = Path(__file__).resolve().parent
-
-
-def _product_definitions() -> list[Definitions]:
-    """Load Definitions exposed by product pipeline modules in a stable order."""
-    product_modules = sorted(
-        (
-            module
-            for module in iter_modules(dagster_pipelines.__path__, "lakehouse_code.pipelines.dagster.")
-            if not module.ispkg
-        ),
-        key=lambda module: module.name,
-    )
-    return [import_module(module.name).defs for module in product_modules]
-
-
-def _source_definitions(inventory: LakehouseInventory) -> list[Definitions]:
-    definitions: list[Definitions] = []
-    for source in inventory.sources:
-        module = import_module(f"lakehouse_code.bronze.{source.name}.dlt.{source.name}")
-        loader = getattr(module, f"load_{source.name}_entities_to_bronze")
-        definitions.append(
-            build_source_definitions(
-                SourceDefinitionSpec(
-                    source=source.name,
-                    resources=tuple(resource.name for resource in source.resources),
-                    bronze_loader=loader,
-                )
-            )
-        )
-    return definitions
-
-
-_inventory = load_lakehouse_inventory(_LAKEHOUSE_CODE_ROOT)
-defs = Definitions.merge(
-    *_source_definitions(_inventory),
-    build_silver_definitions(),
-    build_maintenance_definitions(),
-    build_gold_maintenance_definitions(),
-    *_product_definitions(),
-)
+defs = build_code_location(PRODUCTS)
 '''
+
+
+def _products(domains: list[str]) -> str:
+    """One product per domain; the harness launches each run, so no cadence."""
+    entries = "".join(
+        f'    "{product_name(domain)}": ProductOverrides(cadence=ProductCadence(cron=None)),\n' for domain in domains
+    )
+    return f"""\
+from __future__ import annotations
+
+from openlakeforge_runtime.code_location import ProductOverrides
+from openlakeforge_runtime.product_dagster import ProductCadence
+
+PRODUCTS: dict[str, ProductOverrides] = {{
+{entries}}}
+"""

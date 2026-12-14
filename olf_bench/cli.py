@@ -299,14 +299,24 @@ def cloud_cost_project_command(
         ..., "--profile", help="The cloud openlakeforge.yaml to deploy with (provider, region, sizing, registry)."
     ),
     output: Path = typer.Option(..., "--output", help="Project root to write; replaced if it exists."),  # noqa: B008
+    daily: bool = typer.Option(
+        False, "--daily", help="Scenario H's variant: incremental delivery, Silver appends, Gold by day and zone."
+    ),
+    prod_cron: str = typer.Option(
+        "0 1 * * *", "--prod-cron", help="With --daily: when the PROD schedule loads the day's delivery (UTC cron)."
+    ),
 ) -> None:
-    """Write scenario F's project: the large-Parquet layers over a corpus dropped in the stage's Bronze bucket."""
+    """Write scenario F's project (or with --daily, H's) over a corpus dropped in the stage's Bronze bucket."""
     import json
 
     from olf_bench._parquet_project import generate_dropped
 
     expected = generate_dropped(
-        output, corpus=json.loads(corpus.read_text(encoding="utf-8")), profile=profile.resolve()
+        output,
+        corpus=json.loads(corpus.read_text(encoding="utf-8")),
+        profile=profile.resolve(),
+        daily=daily,
+        prod_cron=prod_cron,
     )
     log.info(f"{expected['files']} files, {expected['corpus_bytes'] / 1e12:.3f} TB: project written to {output}")
 
@@ -415,21 +425,7 @@ def cloud_ladder_command(
     environ = dict(os.environ)
 
     def stager(output_dir: Path) -> Callable[[int], dict]:
-        script = Path(bench.__file__).resolve().parent.parent / "scripts" / "stage_parquet_corpus.py"
-
-        def stage(copies: int) -> dict:
-            manifest = output_dir / f"corpus-{copies}.json"
-            argv = ["uv", "run", "--no-project", str(script), "--data", str(seed.resolve()), "--copies", str(copies)]
-            argv += ["--entities", str(len(entities)), "--bucket", bucket, "--endpoint-url", endpoint_url]
-            argv += ["--region", region, "--output", str(manifest)]
-            output_dir.mkdir(parents=True, exist_ok=True)
-            with (output_dir / f"stage-{copies}.log").open("w", encoding="utf-8") as log_file:
-                done = subprocess.run(argv, env=environ, stdout=log_file, stderr=subprocess.STDOUT, check=False)
-            if done.returncode:
-                raise bench.BenchError(f"staging {copies} files failed ({done.returncode}); see stage-{copies}.log")
-            return dict(json.loads(manifest.read_text(encoding="utf-8")))
-
-        return stage
+        return _stager(seed, len(entities), bucket, endpoint_url, region, environ, output_dir)
 
     _run(
         f"cloud-ladder-{provider}",
@@ -453,6 +449,119 @@ def cloud_ladder_command(
         steps=counts,
         max_step_hours=max_step_hours,
     )
+
+
+@app.command("cloud-day")
+def cloud_day_command(
+    provider: str = typer.Option(..., "--provider", help="The deployment's cloud: scaleway or ovhcloud."),
+    seed: Path = typer.Option(..., "--seed", help="The seed file from prepare_taxi_parquet.py."),  # noqa: B008
+    prod_bucket: str = typer.Option(..., "--prod-bucket", help="The PROD stage's Bronze bucket."),
+    dev_bucket: str = typer.Option(..., "--dev-bucket", help="The DEV stage's Bronze bucket."),
+    endpoint_url: str = typer.Option(..., "--endpoint-url", help="The provider's S3 endpoint for both buckets."),
+    region: str = typer.Option(..., "--region", help="The buckets' region."),
+    history_files: int = typer.Option(100, "--history-files", min=1, help="PROD's history, in 10 GB files."),
+    delta_files: int = typer.Option(5, "--delta-files", min=1, help="The day's delivery, in 10 GB files."),
+    dev_files: int = typer.Option(4, "--dev-files", min=1, help="DEV's sample, in 10 GB files."),
+    dev_iterations: int = typer.Option(6, "--dev-iterations", min=1, help="DEV full refreshes, from 8h to 16h."),
+    bi_interval_seconds: int = typer.Option(300, "--bi-interval-seconds", min=10, help="Between BI query rounds."),
+    prod_cron: str = typer.Option("0 1 * * *", "--prod-cron", help="The PROD schedule the project was written with."),
+    window_hours: float = typer.Option(24.0, "--window-hours", min=0.5, max=24.0, help="The day, scaled to this."),
+    launch_prod: bool = typer.Option(
+        False, "--launch-prod", help="Launch the night's PROD run instead of waiting for its schedule."
+    ),
+    revision: str = typer.Option("", "--revision", help="A ProjectRevision to promote to PROD at 16:30."),
+    skip_setup: bool = typer.Option(False, "--skip-setup", help="The history and the sample are already loaded."),
+    sample_interval: float = typer.Option(60.0, "--sample-interval", help="Seconds between inventory samples."),
+    job_timeout_seconds: int = typer.Option(43200, "--job-timeout-seconds", help="Limit for each run."),
+    prices: Path | None = typer.Option(  # noqa: B008
+        None, "--prices", help="Price catalog; defaults to prices/<provider>.yaml."
+    ),
+    output: str = typer.Option("", "--output", help=_OUTPUT_HELP),
+    project_root: str = typer.Option(
+        "", "--project-root", help="The project `cloud-cost-project --daily` wrote, deployed to DEV and PROD."
+    ),
+) -> None:
+    """Scenario H: a production day on a DEV and a PROD stage, priced, then extrapolated to a month."""
+    import json
+
+    import olf_bench as bench
+    from olf_bench._cloud_day import DayPlan
+    from olf_bench._cost import PriceCatalog, catalog_for
+
+    if provider not in ("scaleway", "ovhcloud"):
+        raise typer.Exit(code=fail("--provider must be scaleway or ovhcloud."))
+    root = Path(project_root or ".").resolve()
+    expected_path = root / "expected.json"
+    if not expected_path.is_file():
+        raise typer.Exit(code=fail(f"{expected_path} is missing; write the project with cloud-cost-project --daily."))
+    entities = len(json.loads(expected_path.read_text(encoding="utf-8"))["silver"])
+    catalog = PriceCatalog.load(prices) if prices else catalog_for(provider)
+    if catalog.provider != provider:
+        raise typer.Exit(code=fail(f"the price catalog is for {catalog.provider}, not {provider}."))
+    plan = DayPlan(
+        window_seconds=round(window_hours * 3600),
+        history_files=history_files,
+        delta_files=delta_files,
+        dev_files=dev_files,
+        dev_iterations=dev_iterations,
+        bi_interval_seconds=bi_interval_seconds,
+        prod_cron=prod_cron,
+        launch_prod=launch_prod,
+        revision=revision,
+        setup=not skip_setup,
+    )
+    environ = dict(os.environ)  # the operator's S3 keys, before a session changes anything
+
+    _run(
+        f"cloud-day-{provider}",
+        str(root),
+        "",
+        output,
+        lambda record, target, _session: bench.cloud_day(
+            record,
+            target,
+            prod_session=_cloud_session(provider, stage="prod"),
+            dev_session=_cloud_session(provider, stage="dev"),
+            stage_prod=_stager(seed, entities, prod_bucket, endpoint_url, region, environ, target.output_dir / "prod"),
+            stage_dev=_stager(seed, entities, dev_bucket, endpoint_url, region, environ, target.output_dir / "dev"),
+            catalog=catalog,
+            plan=plan,
+            sample_interval=sample_interval,
+        ),
+        provider=provider,
+        job_timeout_seconds=job_timeout_seconds,
+        **{key: value for key, value in vars(plan).items() if key != "revision"},
+    )
+
+
+def _stager(
+    seed: Path, entities: int, bucket: str, endpoint_url: str, region: str, environ: dict, output_dir: Path
+) -> Callable[[int], dict]:
+    """Drop `copies` seed files in `bucket` with scripts/stage_parquet_corpus.py and return its corpus manifest.
+
+    The script copies only the files the bucket lacks, so a larger count adds a delivery to the files already there.
+    """
+    import json
+
+    import olf_bench as bench
+
+    script = Path(bench.__file__).resolve().parent.parent / "scripts" / "stage_parquet_corpus.py"
+
+    def stage(copies: int) -> dict:
+        manifest = output_dir / f"corpus-{copies}.json"
+        argv = ["uv", "run", "--no-project", str(script), "--data", str(seed.resolve()), "--copies", str(copies)]
+        argv += ["--entities", str(entities), "--bucket", bucket, "--endpoint-url", endpoint_url]
+        argv += ["--region", region, "--output", str(manifest)]
+        output_dir.mkdir(parents=True, exist_ok=True)
+        with (output_dir / f"stage-{copies}.log").open("w", encoding="utf-8") as log_file:
+            done = subprocess.run(argv, env=environ, stdout=log_file, stderr=subprocess.STDOUT, check=False)
+        if done.returncode:
+            raise bench.BenchError(
+                f"staging {copies} files failed ({done.returncode}); see {output_dir}/stage-{copies}.log"
+            )
+        return dict(json.loads(manifest.read_text(encoding="utf-8")))
+
+    return stage
 
 
 @app.command("summarize")
@@ -549,20 +658,19 @@ def _session(cluster_name: str, kubeconfig_path: Path):  # noqa: ANN202
     return session
 
 
-def _cloud_session(provider: str):  # noqa: ANN202
-    """The stage of a cloud deployment, reached the way `olf infra product run` reaches it."""
+def _cloud_session(provider: str, *, stage: str = ""):  # noqa: ANN202
+    """A stage of a cloud deployment (the profile's first, by default), reached as `olf infra product run` does."""
     from olf.infra.e2e._runner import configure_kubeconfig, prepare_config, prepare_kube_context
     from olf.infra.e2e._shell import E2EConfig
 
     @contextmanager
     def session(project_root: Path) -> Iterator[E2EConfig]:
         context = deployment_context(
-            provider, profile="", namespace="", cluster_name="", project_root=str(project_root)
+            provider, profile="", namespace="", cluster_name="", project_root=str(project_root), stage=stage
         )
         with applied_runtime_environment(context, env=provider) as contract:
             cfg = prepare_config(
-                # The pinned olf predates the cloud providers; the checkout's own olf takes any environment name.
-                provider,  # type: ignore[arg-type]
+                provider,
                 suite=None,
                 namespace=context.namespace,
                 shared_namespace=context.shared_namespace,

@@ -14,9 +14,9 @@ dependencies = [
 ]
 
 [tool.uv.sources]
-openlakeforge = { git = "https://github.com/OpenLakeForge/openlakeforge", rev = "0639f85361e890ab80c3ceae5e77710f71c1f1fa", subdirectory = "tools/olf" }
-openlakeforge-core = { git = "https://github.com/OpenLakeForge/openlakeforge", rev = "0639f85361e890ab80c3ceae5e77710f71c1f1fa", subdirectory = "packages/core" }
-openlakeforge-lakehouse-services = { git = "https://github.com/OpenLakeForge/openlakeforge", rev = "0639f85361e890ab80c3ceae5e77710f71c1f1fa", subdirectory = "packages/lakehouse-services" }
+openlakeforge = { git = "https://github.com/OpenLakeForge/openlakeforge", rev = "15a4b1a97fb273e85410461e64e5452844dc1250", subdirectory = "tools/olf" }
+openlakeforge-core = { git = "https://github.com/OpenLakeForge/openlakeforge", rev = "15a4b1a97fb273e85410461e64e5452844dc1250", subdirectory = "packages/core" }
+openlakeforge-lakehouse-services = { git = "https://github.com/OpenLakeForge/openlakeforge", rev = "15a4b1a97fb273e85410461e64e5452844dc1250", subdirectory = "packages/lakehouse-services" }
 
 [project.scripts]
 olf-bench = "olf_bench.cli:main"
