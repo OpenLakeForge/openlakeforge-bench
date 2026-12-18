@@ -325,7 +325,9 @@ def load_{SOURCE}_entities_to_bronze(
         sizes = {{}}
         for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=manifest["prefix"]):
             for item in page.get("Contents", []):
-                sizes[item["Key"]] = item["Size"]
+                # Floe keeps its load state under <entity>/.floe/ once Silver has read the entity.
+                if "/.floe/" not in item["Key"]:
+                    sizes[item["Key"]] = item["Size"]
         missing = [name for name in manifest["keys"] if sizes.get(name) != manifest["file_bytes"]]
         extra = sorted(set(sizes) - set(manifest["keys"]))
         if missing or extra:

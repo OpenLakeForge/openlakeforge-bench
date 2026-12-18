@@ -75,10 +75,13 @@ def scaled(aggregates: dict, copies: int) -> dict:
 
 
 def listed(s3, bucket: str, prefix: str) -> dict[str, int]:
+    """The delivered files under `prefix`, by size. Floe keeps its load state under `<entity>/.floe/` once Silver
+    has read an entity: that is the platform's, not part of the delivery."""
     sizes: dict[str, int] = {}
     for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix):
         for item in page.get("Contents", []):
-            sizes[item["Key"]] = item["Size"]
+            if "/.floe/" not in item["Key"]:
+                sizes[item["Key"]] = item["Size"]
     return sizes
 
 
