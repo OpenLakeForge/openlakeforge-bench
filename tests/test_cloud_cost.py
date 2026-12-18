@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import subprocess
 from pathlib import Path
@@ -130,6 +131,92 @@ def test_the_corpus_is_dealt_round_robin_over_the_entities() -> None:
         "trips_01": [f"taxi/trips_01/part-{index:05d}.parquet" for index in (1, 3)],
     }
     assert module.scaled(CORPUS["aggregates"], 3)["by_payment_type"]["1"] == {"rows": 120, "total_amount_sum": 1200.0}
+
+
+class _Listing:
+    """An S3 client that lists `keys` (key -> size) and serves one delivery manifest."""
+
+    def __init__(self, keys: dict[str, int], manifest: dict[str, Any] | None = None) -> None:
+        self.keys, self.manifest = keys, manifest
+        self.deleted: list[str] = []
+
+    def get_paginator(self, name: str) -> Any:
+        keys = self.keys
+
+        class _Pages:
+            def paginate(self, *, Bucket: str, Prefix: str) -> list[dict[str, Any]]:
+                return [{"Contents": [{"Key": k, "Size": v} for k, v in keys.items() if k.startswith(Prefix)]}]
+
+        return _Pages()
+
+    def delete_objects(self, *, Bucket: str, Delete: dict[str, Any]) -> None:
+        self.deleted += [item["Key"] for item in Delete["Objects"]]
+
+    def get_object(self, *, Bucket: str, Key: str) -> dict[str, Any]:
+        import io
+        import json
+
+        return {"Body": io.BytesIO(json.dumps(self.manifest).encode())}
+
+
+FLOE_STATE = "taxi/trips_00/.floe/state/mobility/trips_00/state.json"
+
+
+def _stage_module() -> Any:
+    path = Path(__file__).parent.parent / "scripts" / "stage_parquet_corpus.py"
+    spec = importlib.util.spec_from_file_location("stage_parquet_corpus", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_a_later_drop_does_not_count_floe_state_as_delivered() -> None:
+    # Once Silver has read an entity, Floe keeps its state under the entity's prefix in the same bucket.
+    pytest.importorskip("boto3")
+    client = _Listing({"taxi/trips_00/part-00000.parquet": 250, FLOE_STATE: 90})
+
+    assert _stage_module().listed(client, "b", "taxi/trips_") == {"taxi/trips_00/part-00000.parquet": 250}
+
+
+def test_delete_still_removes_floe_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Teardown needs an empty bucket, Floe's state included.
+    pytest.importorskip("boto3")
+    module = _stage_module()
+    client = _Listing({"taxi/trips_00/part-00000.parquet": 250, FLOE_STATE: 90})
+    monkeypatch.setattr(module, "client", lambda args: client)
+
+    module.delete(argparse.Namespace(bucket="b"))
+
+    assert sorted(client.deleted) == [FLOE_STATE, "taxi/trips_00/part-00000.parquet"]
+
+
+def _drop_loader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, keys: dict[str, int]) -> Any:
+    pytest.importorskip("boto3")
+    pytest.importorskip("openlakeforge_runtime.bronze_csv")
+    path = _project(tmp_path) / "lakehouse_code/bronze/taxi/dlt/taxi.py"
+    spec = importlib.util.spec_from_file_location("drop_loader", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    manifest = {"prefix": "taxi/trips_00/", "keys": ["taxi/trips_00/part-00000.parquet"], "file_bytes": 250, "rows": 10}
+    monkeypatch.setattr(module.boto3, "client", lambda *args, **kwargs: _Listing(keys, manifest))
+    monkeypatch.setenv("OPENLAKEFORGE_STORAGE_BRONZE_BUCKET", "olf-dev-bronze")
+    return module
+
+
+def test_the_bronze_check_ignores_floe_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    loader = _drop_loader(tmp_path, monkeypatch, {"taxi/trips_00/part-00000.parquet": 250, FLOE_STATE: 90})
+
+    assert loader.load_taxi_entities_to_bronze(("trips_00",))["trips_00"].rows == 10
+
+
+def test_the_bronze_check_still_refuses_a_stray_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    keys = {"taxi/trips_00/part-00000.parquet": 250, "taxi/trips_00/stray.parquet": 250}
+    loader = _drop_loader(tmp_path, monkeypatch, keys)
+
+    with pytest.raises(RuntimeError, match="1 unexpected"):
+        loader.load_taxi_entities_to_bronze(("trips_00",))
 
 
 def _catalog(tmp_path: Path) -> PriceCatalog:
