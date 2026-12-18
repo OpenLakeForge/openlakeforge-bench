@@ -74,13 +74,13 @@ def scaled(aggregates: dict, copies: int) -> dict:
     }
 
 
-def listed(s3, bucket: str, prefix: str) -> dict[str, int]:
+def listed(s3, bucket: str, prefix: str, *, floe_state: bool = False) -> dict[str, int]:
     """The delivered files under `prefix`, by size. Floe keeps its load state under `<entity>/.floe/` once Silver
-    has read an entity: that is the platform's, not part of the delivery."""
+    has read an entity: that is the platform's, not part of the delivery, so it is left out unless `floe_state`."""
     sizes: dict[str, int] = {}
     for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix):
         for item in page.get("Contents", []):
-            if "/.floe/" not in item["Key"]:
+            if floe_state or "/.floe/" not in item["Key"]:
                 sizes[item["Key"]] = item["Size"]
     return sizes
 
@@ -168,7 +168,7 @@ def stage(args: argparse.Namespace) -> None:
 
 def delete(args: argparse.Namespace) -> None:
     s3 = client(args)
-    keys = sorted(listed(s3, args.bucket, f"{SOURCE}/"))
+    keys = sorted(listed(s3, args.bucket, f"{SOURCE}/", floe_state=True))
     for start in range(0, len(keys), 1000):
         batch = keys[start : start + 1000]
         s3.delete_objects(Bucket=args.bucket, Delete={"Objects": [{"Key": key} for key in batch], "Quiet": True})

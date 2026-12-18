@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import subprocess
 from pathlib import Path
@@ -137,6 +138,7 @@ class _Listing:
 
     def __init__(self, keys: dict[str, int], manifest: dict[str, Any] | None = None) -> None:
         self.keys, self.manifest = keys, manifest
+        self.deleted: list[str] = []
 
     def get_paginator(self, name: str) -> Any:
         keys = self.keys
@@ -146,6 +148,9 @@ class _Listing:
                 return [{"Contents": [{"Key": k, "Size": v} for k, v in keys.items() if k.startswith(Prefix)]}]
 
         return _Pages()
+
+    def delete_objects(self, *, Bucket: str, Delete: dict[str, Any]) -> None:
+        self.deleted += [item["Key"] for item in Delete["Objects"]]
 
     def get_object(self, *, Bucket: str, Key: str) -> dict[str, Any]:
         import io
@@ -172,6 +177,18 @@ def test_a_later_drop_does_not_count_floe_state_as_delivered() -> None:
     client = _Listing({"taxi/trips_00/part-00000.parquet": 250, FLOE_STATE: 90})
 
     assert _stage_module().listed(client, "b", "taxi/trips_") == {"taxi/trips_00/part-00000.parquet": 250}
+
+
+def test_delete_still_removes_floe_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Teardown needs an empty bucket, Floe's state included.
+    pytest.importorskip("boto3")
+    module = _stage_module()
+    client = _Listing({"taxi/trips_00/part-00000.parquet": 250, FLOE_STATE: 90})
+    monkeypatch.setattr(module, "client", lambda args: client)
+
+    module.delete(argparse.Namespace(bucket="b"))
+
+    assert sorted(client.deleted) == [FLOE_STATE, "taxi/trips_00/part-00000.parquet"]
 
 
 def _drop_loader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, keys: dict[str, int]) -> Any:
