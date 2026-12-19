@@ -204,8 +204,11 @@ def _pod_peaks(document: Mapping[str, Any]) -> list[str]:
     """Peak memory and CPU of one pod per part (run, floe, dbt) of each product job, against its memory limit."""
     rows = []
     failures = []
+    errors = []
     for item in document.get("measurements", []):
         samples = item.get("detail", {}).get("pod_peaks_samples") or {}
+        if item.get("detail", {}).get("pod_peaks_error"):
+            errors.append(f"{item.get('name', '')}: {_cell(str(item['detail']['pod_peaks_error']))}")
         if samples.get("failed"):
             failures.append(f"{item.get('name', '')}: {samples['failed']} of {samples['taken']} samples failed")
         peaks = item.get("detail", {}).get("pod_peaks")
@@ -215,8 +218,12 @@ def _pod_peaks(document: Mapping[str, Any]) -> list[str]:
                 f" | {_gib(pod.get('memory_limit_bytes'))} | {_plain(pod.get('cpu_peak_cores'))}"
                 f" | {'yes' if pod.get('oom_killed') else 'no'} |"
             )
+    notes = [
+        *([f"Pod peaks could not be read: {'; '.join(errors)}."] if errors else []),
+        *([f"Peaks may be too low. {'; '.join(failures)}."] if failures else []),
+    ]
     if not rows:
-        return []
+        return ["", *notes] if notes else []
     return [
         "",
         "Pod peaks: the highest working set and CPU of one pod of each part. An empty figure was not sampled.",
@@ -224,7 +231,7 @@ def _pod_peaks(document: Mapping[str, Any]) -> list[str]:
         "| Job | Part | Peak memory | Memory limit | Peak CPU (cores) | OOMKilled |",
         "| --- | --- | ---: | ---: | ---: | --- |",
         *rows,
-        *(["", "Peaks may be too low. " + "; ".join(failures) + "."] if failures else []),
+        *(["", *notes] if notes else []),
     ]
 
 

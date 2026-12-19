@@ -156,15 +156,16 @@ class PodPeaks:
         return peaks
 
     def record(self, detail: dict[str, Any]) -> None:
-        """Add `pod_peaks` to a run's `detail`, or `pod_peaks_error`; never raises."""
+        """Add `pod_peaks` and `pod_peaks_samples` (or `pod_peaks_error`) to a run's `detail`; never raises."""
         if "run_id" not in detail:
             return
         try:
             self.refresh()  # the pods' final state: duration and OOM kills
             detail["pod_peaks"] = self.by_run(detail["run_id"])
-            detail["pod_peaks_samples"] = self._take_window()
         except Exception as exc:  # noqa: BLE001 - never hide the run's own error behind this one
             detail["pod_peaks_error"] = str(exc) or type(exc).__name__
+        finally:
+            detail["pod_peaks_samples"] = self._take_window()
 
     def _record(self, uid: str, at: float, memory: int, usage_usec: int) -> None:
         with self._lock:

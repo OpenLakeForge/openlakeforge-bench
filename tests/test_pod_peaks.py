@@ -211,10 +211,20 @@ def test_a_failed_listing_never_fails_the_runs_record() -> None:
     def broken() -> str:
         raise ValueError("kubectl said no")
 
-    detail: dict[str, Any] = {"run_id": RUN_ID}
-    PodPeaks(broken).record(detail)
+    peaks = PodPeaks(broken)
+    peaks.sample()
+    first: dict[str, Any] = {"run_id": RUN_ID}
+    peaks.record(first)
+    second: dict[str, Any] = {"run_id": RUN_ID}
+    peaks.record(second)
 
-    assert detail == {"run_id": RUN_ID, "pod_peaks_error": "kubectl said no"}
+    # The failed final listing still records and resets the window, so the next run starts from zero.
+    assert first == {
+        "run_id": RUN_ID,
+        "pod_peaks_error": "kubectl said no",
+        "pod_peaks_samples": {"taken": 1, "failed": 1, "last_error": "kubectl said no"},
+    }
+    assert second["pod_peaks_samples"] == {"taken": 0, "failed": 0, "last_error": None}
 
 
 def test_summary_prints_one_row_per_part_and_leaves_unsampled_figures_empty(tmp_path: Path) -> None:
@@ -326,3 +336,31 @@ def test_summary_warns_only_for_runs_with_failed_samples(tmp_path: Path) -> None
 
     assert "samples failed" not in summarize([clean])
     assert "Peaks may be too low. initial_sales: 3 of 120 samples failed." in summarize([broken])
+
+
+def test_summary_shows_the_error_and_the_warning_without_pod_rows_and_nothing_without_pod_data(tmp_path: Path) -> None:
+    def write(name: str, detail: dict[str, Any]) -> Path:
+        path = tmp_path / name
+        path.write_text(
+            json.dumps(
+                {"scenario": "etl", "status": "ok", "measurements": [{"name": "initial_sales", "detail": detail}]}
+            ),
+            encoding="utf-8",
+        )
+        return path
+
+    broken = write(
+        "broken.json",
+        {
+            "pod_peaks_error": "kubectl said no",
+            "pod_peaks_samples": {"taken": 10, "failed": 4, "last_error": "kubectl said no"},
+        },
+    )
+    empty = write("empty.json", {})
+
+    table = summarize([broken])
+
+    assert "Pod peaks could not be read: initial_sales: kubectl said no." in table
+    assert "Peaks may be too low. initial_sales: 4 of 10 samples failed." in table
+    assert "| Job | Part |" not in table
+    assert "Pod peaks" not in summarize([empty])
