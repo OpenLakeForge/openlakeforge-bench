@@ -42,8 +42,8 @@ bytes (the working set: `memory.current` less `inactive_file`), the peak CPU in
 cores, the memory request and limit from the pod spec, the pod's duration in
 seconds, and whether a container ended `OOMKilled`. When a part ran several
 pods, the figures are those of the pod with the highest memory peak, with the
-pod count in `pods` and `oom_killed` true if any pod was killed. The harness lists the job pods and
-reads their cgroups every `--sample-interval` seconds (2 by default), so a pod
+pod count in `pods` and `oom_killed` true if any pod was killed. The harness
+lists the job pods and reads their cgroups every `--sample-interval` seconds (2 by default), so a pod
 that lives for less than that can be missed: its peaks are null, never zero.
 `summarize` prints them as one table of job, part, peak memory, limit, peak
 CPU and OOMKilled. `pod_peaks_samples` counts the samples taken since the
