@@ -203,7 +203,11 @@ def _breakdown(document: Mapping[str, Any]) -> list[str]:
 def _pod_peaks(document: Mapping[str, Any]) -> list[str]:
     """Peak memory and CPU of one pod per part (run, floe, dbt) of each product job, against its memory limit."""
     rows = []
+    failures = []
     for item in document.get("measurements", []):
+        samples = item.get("detail", {}).get("pod_peaks_samples") or {}
+        if samples.get("failed"):
+            failures.append(f"{item.get('name', '')}: {samples['failed']} of {samples['taken']} samples failed")
         peaks = item.get("detail", {}).get("pod_peaks")
         for part, pod in (peaks if isinstance(peaks, Mapping) else {}).items():
             rows.append(
@@ -220,6 +224,7 @@ def _pod_peaks(document: Mapping[str, Any]) -> list[str]:
         "| Job | Part | Peak memory | Memory limit | Peak CPU (cores) | OOMKilled |",
         "| --- | --- | ---: | ---: | ---: | --- |",
         *rows,
+        *(["", "Peaks may be too low. " + "; ".join(failures) + "."] if failures else []),
     ]
 
 

@@ -283,3 +283,46 @@ def test_every_step_pod_but_the_dbt_step_takes_the_run_size() -> None:
     assert result["run"]["memory_peak_bytes"] == 3 * GIB  # the Bronze step's, not the run pod's
     assert result["dbt"]["pods"] == 1
     assert result["dbt"]["memory_peak_bytes"] == 2 * GIB
+
+
+def test_each_run_carries_its_own_failed_sample_count_and_the_last_error() -> None:
+    state = {"fail": True}
+    pod = _pod("aaaaaaaa-0000-0000-0000-000000000001", phase="Succeeded")
+
+    def list_pods() -> str:
+        if state["fail"]:
+            raise ValueError("kubectl said no")
+        return _listing(pod)
+
+    peaks = PodPeaks(list_pods)
+
+    peaks.sample()
+    peaks.sample()
+    state["fail"] = False
+    peaks.sample()
+    first: dict[str, Any] = {"run_id": RUN_ID}
+    peaks.record(first)
+    peaks.sample()
+    second: dict[str, Any] = {"run_id": RUN_ID}
+    peaks.record(second)
+
+    assert first["pod_peaks_samples"] == {"taken": 3, "failed": 2, "last_error": "kubectl said no"}
+    assert second["pod_peaks_samples"] == {"taken": 1, "failed": 0, "last_error": None}
+
+
+def test_summary_warns_only_for_runs_with_failed_samples(tmp_path: Path) -> None:
+    def document(failed: int) -> str:
+        detail = {
+            "pod_peaks": {"run": {"memory_peak_bytes": GIB, "oom_killed": False}},
+            "pod_peaks_samples": {"taken": 120, "failed": failed, "last_error": "x" if failed else None},
+        }
+        return json.dumps(
+            {"scenario": "etl", "status": "ok", "measurements": [{"name": "initial_sales", "detail": detail}]}
+        )
+
+    clean, broken = tmp_path / "clean.json", tmp_path / "broken.json"
+    clean.write_text(document(0), encoding="utf-8")
+    broken.write_text(document(3), encoding="utf-8")
+
+    assert "samples failed" not in summarize([clean])
+    assert "Peaks may be too low. initial_sales: 3 of 120 samples failed." in summarize([broken])

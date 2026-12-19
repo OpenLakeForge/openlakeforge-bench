@@ -14,6 +14,8 @@ the change in `cpu.stat` `usage_usec` between two samples. A pod is matched to
 its cgroup by its UID, found under the node's cgroup tree, so the QoS folder
 (`burstable`, `besteffort` or none) and the cgroup driver's naming do not matter.
 A pod that lived between two samples has no reading, and is recorded as null.
+Failed samples are counted per run (`pod_peaks_samples`); a sample that works
+but finds no cgroup for a running pod is not counted.
 """
 
 from __future__ import annotations
@@ -80,7 +82,9 @@ class PodPeaks:
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._loop, name="olf-bench-pod-peaks", daemon=True)
-        self.errors = 0
+        # Samples since the last `record`: how many ticks ran, how many failed, and the last failure.
+        self._taken = self._failed = 0
+        self._last_error: str | None = None
 
     @classmethod
     def for_stage(cls, cfg: E2EConfig, *, interval: float = 2.0) -> PodPeaks:
@@ -158,6 +162,7 @@ class PodPeaks:
         try:
             self.refresh()  # the pods' final state: duration and OOM kills
             detail["pod_peaks"] = self.by_run(detail["run_id"])
+            detail["pod_peaks_samples"] = self._take_window()
         except Exception as exc:  # noqa: BLE001 - never hide the run's own error behind this one
             detail["pod_peaks_error"] = str(exc) or type(exc).__name__
 
@@ -170,12 +175,27 @@ class PodPeaks:
                 pod.cpu_peak = round(max(pod.cpu_peak or 0.0, cores), 3)
             pod.last_cpu = (at, usage_usec)
 
+    def sample(self) -> None:
+        """One tick, counted; a failure is kept for the run's record, never raised."""
+        try:
+            self.tick()
+        except (BenchError, E2EError, subprocess.TimeoutExpired, ValueError, KeyError) as exc:
+            with self._lock:
+                self._failed += 1
+                self._last_error = str(exc) or type(exc).__name__
+        with self._lock:
+            self._taken += 1
+
+    def _take_window(self) -> dict[str, Any]:
+        with self._lock:
+            window = {"taken": self._taken, "failed": self._failed, "last_error": self._last_error}
+            self._taken = self._failed = 0
+            self._last_error = None
+        return window
+
     def _loop(self) -> None:
         while not self._stop.is_set():
-            try:
-                self.tick()
-            except (BenchError, E2EError, subprocess.TimeoutExpired, ValueError, KeyError):
-                self.errors += 1
+            self.sample()
             self._stop.wait(self._interval)
 
 

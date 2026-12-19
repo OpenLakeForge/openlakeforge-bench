@@ -38,19 +38,22 @@ step's pod (`dbt`: on compute engines other than Trino, the pod of the op named
 `<product>_dbt_gold_assets`); and every other pod (`run`): the run pod (dlt, and
 dbt on Trino) and, on other engines, the pod of every other step, each labelled
 `dagster/op`. For each part the run had, the result holds the peak memory in
-bytes (the working set: `memory.current` less `inactive_file`), the peak CPU in cores, the memory
-request and limit from the pod spec, the pod's duration in seconds, and whether
-a container ended `OOMKilled`. When a part ran several pods, the figures are
-those of the pod with the highest memory peak, with the pod count in `pods`
-and `oom_killed` true if any pod was killed. The harness lists the job pods and
+bytes (the working set: `memory.current` less `inactive_file`), the peak CPU in
+cores, the memory request and limit from the pod spec, the pod's duration in
+seconds, and whether a container ended `OOMKilled`. When a part ran several
+pods, the figures are those of the pod with the highest memory peak, with the
+pod count in `pods` and `oom_killed` true if any pod was killed. The harness lists the job pods and
 reads their cgroups every `--sample-interval` seconds (2 by default), so a pod
 that lives for less than that can be missed: its peaks are null, never zero.
 `summarize` prints them as one table of job, part, peak memory, limit, peak
-CPU and OOMKilled. The cgroup reading assumes cgroup v2, which kind uses on the
-GitHub runner. Scenarios A and B also record `jobs_size` and `compute_engine`
-in the result's `environment.parameters`, as the deployed profile resolves them
-(`small` and `trino` when it sets neither); a field the measured checkout's olf does not know
-is null.
+CPU and OOMKilled. `pod_peaks_samples` counts the samples taken since the
+previous run was recorded, how many failed and the last error; a failed sample
+means the peaks may be too low, and `summarize` says so. A sample that works but
+finds no cgroup for a running pod is not counted. The cgroup reading assumes
+cgroup v2, which kind uses on the GitHub runner. Scenarios A and B also record
+`jobs_size` and `compute_engine` in the result's `environment.parameters`, as
+the deployed profile resolves them (`small` and `trino` when it sets neither); a
+field the measured checkout's olf does not know is null.
 
 Every product run also records `postgres`: the deltas, over the run, of the
 metadata PostgreSQL's `pg_stat_wal`, the stage's Dagster database in
