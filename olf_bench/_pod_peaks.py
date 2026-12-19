@@ -83,7 +83,9 @@ class PodPeaks:
     @classmethod
     def for_stage(cls, cfg: E2EConfig, *, interval: float = 2.0) -> PodPeaks:
         return cls(
-            lambda: kubectl(cfg, ["get", "pods", "-n", cfg.namespace, "-l", FLOE_RUN_LABEL, "-o", "json"], capture=True),
+            lambda: kubectl(
+                cfg, ["get", "pods", "-n", cfg.namespace, "-l", FLOE_RUN_LABEL, "-o", "json"], capture=True
+            ),
             interval=interval,
         )
 
