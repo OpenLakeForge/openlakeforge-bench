@@ -190,7 +190,7 @@ def test_parts_follow_the_labels_and_other_runs_are_left_out() -> None:
         [
             _listing(
                 _pod("aaaaaaaa-0000-0000-0000-000000000001", phase="Succeeded"),
-                _pod("bbbbbbbb-0000-0000-0000-000000000002", op="dbt_gold", phase="Succeeded"),
+                _pod("bbbbbbbb-0000-0000-0000-000000000002", op="sales_dbt_gold_assets", phase="Succeeded"),
                 _pod("cccccccc-0000-0000-0000-000000000003", app="floe-runner", phase="Succeeded"),
                 _pod("dddddddd-0000-0000-0000-000000000004", phase="Succeeded", run_id="run-2"),
             )
@@ -256,3 +256,30 @@ def test_summary_prints_one_row_per_part_and_leaves_unsampled_figures_empty(tmp_
     assert "| Job | Part | Peak memory | Memory limit | Peak CPU (cores) | OOMKilled |" in table
     assert "| initial_sales | run | 1.00 GiB | 2.00 GiB | 0.5 | no |" in table
     assert "| initial_sales | floe |  | 6.00 GiB |  | yes |" in table
+
+
+def test_every_step_pod_but_the_dbt_step_takes_the_run_size() -> None:
+    run_pod = _pod("aaaaaaaa-0000-0000-0000-000000000001")
+    bronze = _pod("bbbbbbbb-0000-0000-0000-000000000002", op="crm_bronze_resources")
+    dbt = _pod("cccccccc-0000-0000-0000-000000000003", op="sales_dbt_gold_assets")
+    cluster = _Cluster(
+        [_listing(run_pod, bronze, dbt)],
+        [
+            "\n".join(
+                [
+                    _reading("aaaaaaaa-0000-0000-0000-000000000001", GIB, 0, 0),
+                    _reading("bbbbbbbb-0000-0000-0000-000000000002", 3 * GIB, 0, 0),
+                    _reading("cccccccc-0000-0000-0000-000000000003", 2 * GIB, 0, 0),
+                ]
+            )
+        ],
+    )
+    peaks = cluster.peaks()
+
+    peaks.tick()
+
+    result = peaks.by_run(RUN_ID)
+    assert result["run"]["pods"] == 2
+    assert result["run"]["memory_peak_bytes"] == 3 * GIB  # the Bronze step's, not the run pod's
+    assert result["dbt"]["pods"] == 1
+    assert result["dbt"]["memory_peak_bytes"] == 2 * GIB

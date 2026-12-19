@@ -1,9 +1,11 @@
 """Peak memory and CPU of each pod a Dagster job starts, to measure OpenLakeForge's job sizes.
 
-A job has up to three kinds of pod, told apart by their labels: the run pod
-(`run`: dlt, and dbt on Trino), the Floe Job (`floe`, `app: floe-runner`) and,
-on engines other than Trino, the dbt step's own pod (`dbt`, the only one with
-`dagster/op`). All carry `dagster/run-id`.
+A job has up to three kinds of pod, told apart by their labels: the Floe Job
+(`floe`, `app: floe-runner`), the pod of the op named `<product>_dbt_gold_assets`
+(`dbt`, on engines other than Trino), and every other pod (`run`): the run pod
+(dlt, and dbt on Trino) and, on engines other than Trino, the pod each other
+step gets, labelled `dagster/op`. A size applies to each pod, so a part reports
+its highest peak of one pod. All carry `dagster/run-id`.
 
 Memory and CPU come from each pod's cgroup inside its kind node, read with one
 `docker exec` per node and sample, so the sampling stays light. Memory is the
@@ -180,7 +182,7 @@ class PodPeaks:
 def _part(labels: Mapping[str, str]) -> str:
     if labels.get("app") == "floe-runner":
         return "floe"
-    return "dbt" if "dagster/op" in labels else "run"
+    return "dbt" if labels.get("dagster/op", "").endswith("_dbt_gold_assets") else "run"
 
 
 def _quantity(value: str | None) -> int | None:

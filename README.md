@@ -33,11 +33,12 @@ Kubernetes timestamps have 1 s resolution, so each segment is good to about
 
 Scenario B also records `pod_peaks` for each product run, to measure the job
 sizes (`spec.jobs.size`). A job has up to three kinds of pod, all labelled
-`dagster/run-id`: the run pod (`run`: dlt, and dbt on Trino), the Floe Job
-(`floe`, label `app: floe-runner`) and, on compute engines other than Trino, the
-dbt step's own pod (`dbt`, the only one labelled `dagster/op`). For each part
-the run had, the result holds the peak memory in bytes (the working set:
-`memory.current` less `inactive_file`), the peak CPU in cores, the memory
+`dagster/run-id`: the Floe Job (`floe`, label `app: floe-runner`); the dbt
+step's pod (`dbt`: on compute engines other than Trino, the pod of the op named
+`<product>_dbt_gold_assets`); and every other pod (`run`): the run pod (dlt, and
+dbt on Trino) and, on other engines, the pod of every other step, each labelled
+`dagster/op`. For each part the run had, the result holds the peak memory in
+bytes (the working set: `memory.current` less `inactive_file`), the peak CPU in cores, the memory
 request and limit from the pod spec, the pod's duration in seconds, and whether
 a container ended `OOMKilled`. When a part ran several pods, the figures are
 those of the pod with the highest memory peak, with the pod count in `pods`
@@ -48,7 +49,7 @@ that lives for less than that can be missed: its peaks are null, never zero.
 CPU and OOMKilled. The cgroup reading assumes cgroup v2, which kind uses on the
 GitHub runner. Scenarios A and B also record `jobs_size` and `compute_engine`
 in the result's `environment.parameters`, as the deployed profile resolves them
-(`small` and `trino` when it sets neither); a field the pinned olf does not know
+(`small` and `trino` when it sets neither); a field the measured checkout's olf does not know
 is null.
 
 Every product run also records `postgres`: the deltas, over the run, of the
@@ -424,7 +425,7 @@ gh workflow run benchmark.yml -R OpenLakeForge/openlakeforge-bench -f openlakefo
 | `openlakeforge_ref` | `main` | OpenLakeForge branch, tag or commit to measure |
 | `openlakeforge_patch` | empty | A file in `patches/` applied to the OpenLakeForge checkout before it is measured, to measure a candidate fix without a branch in OpenLakeForge; pin `openlakeforge_ref` to the commit the patch was made against |
 | `jobs_size` | `small` | `spec.jobs.size` of the deployed profile (`small`, `medium` or `large`), for scenarios A and B. `small` leaves the profile as it is |
-| `compute_engine` | `trino` | `spec.compute.engine` of the deployed profile (`trino`, `polars`, `duckdb` or `spark`), for scenarios A and B. `trino` leaves the profile as it is. Any other engine adds a dbt pod per product to the job |
+| `compute_engine` | `trino` | `spec.compute.engine` of the deployed profile (`trino`, `polars`, `duckdb` or `spark`), for scenarios A and B. `trino` leaves the profile as it is. Any other engine runs every step of a product job in its own pod |
 | `etl_scales` | `100 10000` | Fixture replica counts for scenario B, run in order; each reloads at +10%. Empty skips scenario B |
 | `idle_seconds` | `300` | Scenario A's steady-state window |
 | `footprint_and_etl` | `true` | Run scenarios A and B |
