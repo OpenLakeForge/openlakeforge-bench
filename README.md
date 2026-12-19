@@ -31,6 +31,12 @@ complete to step end (Dagster polling, log and report reading, event writing).
 Kubernetes timestamps have 1 s resolution, so each segment is good to about
 +/-1 s; a Job or pod that is gone is recorded as null. `summary` prints it.
 
+Scenarios A and B launch product jobs in dependency order, each product after
+the products whose tables it reads. Scenario A's `first_pipeline` is therefore
+the first product in that order, the one that reads no other product's tables,
+and not the default product: do not compare it with older results of another
+product (the product id is in the measurement).
+
 Scenario B also records `pod_peaks` for each product run, to measure the job
 sizes (`spec.jobs.size`). A job has up to three kinds of pod, all labelled
 `dagster/run-id`: the Floe Job (`floe`, label `app: floe-runner`); the dbt

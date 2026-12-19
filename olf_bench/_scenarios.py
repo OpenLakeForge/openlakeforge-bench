@@ -114,7 +114,7 @@ def footprint(
         with session(target.project_root) as cfg:
             with record.timed("time_to_first_query") as detail:
                 detail["attempts"] = _first_query(cfg)
-            product = cfg.inventory.default_product
+            product = launch_order(cfg)[0]  # the first in dependency order reads no other product's tables
             with record.timed("first_pipeline", product=product.id) as detail:
                 start = time.time()
                 postgres_before = postgres_snapshot(cfg)
@@ -199,7 +199,7 @@ def _cycle(
     facts: dict[str, dict[str, Any]] = {}
     with session(project) as cfg, PodPeaks.for_stage(cfg, interval=interval) as pods:
         for run in runs:
-            for product in cfg.inventory.products:
+            for product in launch_order(cfg):
                 with record.timed(f"{run}_{product.id}", scale=scale, product=product.id) as detail:
                     postgres_before = postgres_snapshot(cfg)
                     try:
@@ -221,6 +221,13 @@ def _cycle(
                 _require_rows(detail["gold"], "Gold")
                 facts[run] = {**detail["silver"], **detail["gold"]}
     return facts
+
+
+def launch_order(cfg: E2EConfig) -> list[Any]:
+    """The inventory's products, each after the products whose tables it reads (its dbt step refuses to start before)."""
+    products = list(cfg.inventory.products)
+    order = cfg.inventory.product_dependencies.launch_order([product.id for product in products])
+    return sorted(products, key=lambda product: order.index(product.id))
 
 
 def _silver_facts(cfg: E2EConfig, expected: dict[tuple[str, str], int]) -> dict[str, Any]:
