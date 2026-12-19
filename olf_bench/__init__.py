@@ -15,7 +15,7 @@ from olf_bench._cloud_ladder import cloud_ladder
 from olf_bench._incremental import incremental
 from olf_bench._many_tables_scenario import many_tables
 from olf_bench._parquet_scenario import parquet
-from olf_bench._record import BenchError, BenchRecord, environment
+from olf_bench._record import BenchError, BenchRecord, deployed_sizing, environment
 from olf_bench._scenarios import Target, etl, footprint
 
 __all__ = [
@@ -25,6 +25,7 @@ __all__ = [
     "cloud_cost",
     "cloud_day",
     "cloud_ladder",
+    "deployed_sizing",
     "environment",
     "etl",
     "footprint",

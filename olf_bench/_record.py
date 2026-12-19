@@ -109,6 +109,11 @@ class BenchRecord:
         return path
 
 
+def deployed_sizing(topology: object) -> dict[str, str | None]:
+    """The job size and compute engine the profile resolved to, null for a field this olf does not know."""
+    return {name: getattr(getattr(topology, name, None), "value", None) for name in ("jobs_size", "compute_engine")}
+
+
 def environment(repo_root: Path, *, environ: Mapping[str, str] | None = None) -> dict[str, Any]:
     """What a reader needs to reproduce or discount the numbers: host, toolchain, pins, overrides."""
     env = os.environ if environ is None else environ

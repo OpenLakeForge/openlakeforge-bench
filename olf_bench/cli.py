@@ -52,6 +52,7 @@ def footprint_command(
             idle_seconds=idle_seconds,
             sample_interval=sample_interval,
         ),
+        sizing=True,
         clean=clean,
         existing=existing,
     )
@@ -79,6 +80,7 @@ def etl_command(
             record, target, session=session, scale=scale, delta=delta, sample_interval=sample_interval
         ),
         job_timeout_seconds=job_timeout_seconds,
+        sizing=True,
         scale=scale,
         delta=delta,
     )
@@ -583,6 +585,7 @@ def _run(
     *,
     provider: str = "local",
     job_timeout_seconds: int = 3600,
+    sizing: bool = False,
     **parameters: object,
 ) -> None:
     import olf_bench as bench
@@ -608,6 +611,7 @@ def _run(
         "provider": provider,
         "cluster_name": cluster_name,
         "preset": context.topology.preset.value,
+        **(bench.deployed_sizing(context.topology) if sizing else {}),
         **parameters,
     }
     record = bench.BenchRecord(scenario, environment=environment)

@@ -12,6 +12,7 @@ from olf_bench._silver_breakdown import SEGMENTS
 LAYERS = ("bronze", "silver", "gold")
 SEGMENT_COLUMNS = SEGMENTS
 _GIB = 1024**3
+_SIZING = (("jobs_size", "job size"), ("compute_engine", "compute engine"))
 
 
 def summarize(paths: Iterable[Path]) -> str:
@@ -26,7 +27,8 @@ def _one(path: Path, document: Mapping[str, Any]) -> str:
         "",
         f"`{path}` · commit `{str(document.get('environment', {}).get('git_commit') or '?')[:7]}`"
         f" · {host.get('cpus', '?')} CPUs · {_gib(host.get('memory_bytes'))} · cgroup {host.get('cgroup', '?')}"
-        f" · preset {params.get('preset', '?')}",
+        f" · preset {params.get('preset', '?')}"
+        + "".join(f" · {label} {params[key]}" for key, label in _SIZING if params.get(key)),
         "",
         "| Step | Status | Wall | Run | Bronze | Silver | Gold | Peak memory | Note |",
         "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
@@ -51,7 +53,13 @@ def _one(path: Path, document: Mapping[str, Any]) -> str:
         )
     return (
         "\n".join(
-            lines + _breakdown(document) + _postgres(document) + _cost(document) + _ladder(document) + _day(document)
+            lines
+            + _breakdown(document)
+            + _pod_peaks(document)
+            + _postgres(document)
+            + _cost(document)
+            + _ladder(document)
+            + _day(document)
         )
         + "\n"
     )
@@ -189,6 +197,41 @@ def _breakdown(document: Mapping[str, Any]) -> list[str]:
         " | Container run | Container finished to Job complete | Job complete to step end |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
         *rows,
+    ]
+
+
+def _pod_peaks(document: Mapping[str, Any]) -> list[str]:
+    """Peak memory and CPU of one pod per part (run, floe, dbt) of each product job, against its memory limit."""
+    rows = []
+    failures = []
+    errors = []
+    for item in document.get("measurements", []):
+        samples = item.get("detail", {}).get("pod_peaks_samples") or {}
+        if item.get("detail", {}).get("pod_peaks_error"):
+            errors.append(f"{item.get('name', '')}: {_cell(str(item['detail']['pod_peaks_error']))}")
+        if samples.get("failed"):
+            failures.append(f"{item.get('name', '')}: {samples['failed']} of {samples['taken']} samples failed")
+        peaks = item.get("detail", {}).get("pod_peaks")
+        for part, pod in (peaks if isinstance(peaks, Mapping) else {}).items():
+            rows.append(
+                f"| {item.get('name', '')} | {part} | {_gib(pod.get('memory_peak_bytes'))}"
+                f" | {_gib(pod.get('memory_limit_bytes'))} | {_plain(pod.get('cpu_peak_cores'))}"
+                f" | {'yes' if pod.get('oom_killed') else 'no'} |"
+            )
+    notes = [
+        *([f"Pod peaks could not be read: {'; '.join(errors)}."] if errors else []),
+        *([f"Peaks may be too low. {'; '.join(failures)}."] if failures else []),
+    ]
+    if not rows:
+        return ["", *notes] if notes else []
+    return [
+        "",
+        "Pod peaks: the highest working set and CPU of one pod of each part. An empty figure was not sampled.",
+        "",
+        "| Job | Part | Peak memory | Memory limit | Peak CPU (cores) | OOMKilled |",
+        "| --- | --- | ---: | ---: | ---: | --- |",
+        *rows,
+        *(["", *notes] if notes else []),
     ]
 
 
