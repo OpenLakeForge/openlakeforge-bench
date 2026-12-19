@@ -51,7 +51,13 @@ def _one(path: Path, document: Mapping[str, Any]) -> str:
         )
     return (
         "\n".join(
-            lines + _breakdown(document) + _postgres(document) + _cost(document) + _ladder(document) + _day(document)
+            lines
+            + _breakdown(document)
+            + _pod_peaks(document)
+            + _postgres(document)
+            + _cost(document)
+            + _ladder(document)
+            + _day(document)
         )
         + "\n"
     )
@@ -188,6 +194,29 @@ def _breakdown(document: Mapping[str, Any]) -> list[str]:
         "| Run | Jobs | Step start to Job created | Job created to pod scheduled | Scheduled to container started"
         " | Container run | Container finished to Job complete | Job complete to step end |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        *rows,
+    ]
+
+
+def _pod_peaks(document: Mapping[str, Any]) -> list[str]:
+    """Peak memory and CPU of one pod per part (run, floe, dbt) of each product job, against its memory limit."""
+    rows = []
+    for item in document.get("measurements", []):
+        peaks = item.get("detail", {}).get("pod_peaks")
+        for part, pod in (peaks if isinstance(peaks, Mapping) else {}).items():
+            rows.append(
+                f"| {item.get('name', '')} | {part} | {_gib(pod.get('memory_peak_bytes'))}"
+                f" | {_gib(pod.get('memory_limit_bytes'))} | {_plain(pod.get('cpu_peak_cores'))}"
+                f" | {'yes' if pod.get('oom_killed') else 'no'} |"
+            )
+    if not rows:
+        return []
+    return [
+        "",
+        "Pod peaks: the highest working set and CPU of one pod of each part. An empty figure was not sampled.",
+        "",
+        "| Job | Part | Peak memory | Memory limit | Peak CPU (cores) | OOMKilled |",
+        "| --- | --- | ---: | ---: | ---: | --- |",
         *rows,
     ]
 

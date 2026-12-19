@@ -23,6 +23,7 @@ from olf.infra.e2e._trino import stage_catalog_name, trino_query
 
 from olf_bench import _dataset, _pipeline, _resources
 from olf_bench._dagster import dagster_client
+from olf_bench._pod_peaks import PodPeaks
 from olf_bench._postgres_stats import record_postgres
 from olf_bench._postgres_stats import snapshot as postgres_snapshot
 from olf_bench._record import BenchError, BenchRecord
@@ -151,12 +152,28 @@ def etl(
     """Scenario B: a scaled dataset through every product job, a no-change rerun, then a delta reload."""
     nodes = _resources.kind_nodes(target.cluster_name)
     with _resources.Sampler(nodes, interval=sample_interval) as sampler:
-        baseline = _cycle(record, target, session=session, sampler=sampler, scale=scale, runs=("initial", "repeat"))
+        baseline = _cycle(
+            record,
+            target,
+            session=session,
+            sampler=sampler,
+            scale=scale,
+            runs=("initial", "repeat"),
+            interval=sample_interval,
+        )
         for label, facts in baseline["repeat"].items():
             if facts.get("checksum") != baseline["initial"][label].get("checksum"):
                 raise BenchError(f"{label}: content changed on a no-change rerun")
         if delta:
-            _cycle(record, target, session=session, sampler=sampler, scale=scale + delta, runs=("delta",))
+            _cycle(
+                record,
+                target,
+                session=session,
+                sampler=sampler,
+                scale=scale + delta,
+                runs=("delta",),
+                interval=sample_interval,
+            )
 
 
 def _cycle(
@@ -167,6 +184,7 @@ def _cycle(
     sampler: _resources.Sampler,
     scale: int,
     runs: Sequence[str],
+    interval: float,
 ) -> dict[str, dict[str, Any]]:
     """Build the project at `scale`, then run every product job once per entry in `runs`."""
     project = _dataset.copy_project(target.project_root, target.output_dir / f"project-x{scale}")
@@ -179,7 +197,7 @@ def _cycle(
     with record.timed("deploy_artifacts", scale=scale):
         olf_command(target, ["deploy", "--phase", "artifacts"], project_root=project, log_name=f"artifacts-x{scale}")
     facts: dict[str, dict[str, Any]] = {}
-    with session(project) as cfg:
+    with session(project) as cfg, PodPeaks.for_stage(cfg, interval=interval) as pods:
         for run in runs:
             for product in cfg.inventory.products:
                 with record.timed(f"{run}_{product.id}", scale=scale, product=product.id) as detail:
@@ -193,6 +211,7 @@ def _cycle(
                         # The Floe Jobs are TTL-deleted after an hour: read them now, failed run or not.
                         record_postgres(cfg, detail, postgres_before)
                         record_silver_breakdown(cfg, detail)
+                        pods.record(detail)
                     for layer in detail.get("layers", {}).values():
                         if layer.get("end") is not None:
                             layer["cluster_usage"] = sampler.window(layer["start"], layer["end"])

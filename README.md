@@ -31,6 +31,23 @@ complete to step end (Dagster polling, log and report reading, event writing).
 Kubernetes timestamps have 1 s resolution, so each segment is good to about
 +/-1 s; a Job or pod that is gone is recorded as null. `summary` prints it.
 
+Scenario B also records `pod_peaks` for each product run, to measure the job
+sizes (`spec.jobs.size`). A job has up to three kinds of pod, all labelled
+`dagster/run-id`: the run pod (`run`: dlt, and dbt on Trino), the Floe Job
+(`floe`, label `app: floe-runner`) and, on compute engines other than Trino, the
+dbt step's own pod (`dbt`, the only one labelled `dagster/op`). For each part
+the run had, the result holds the peak memory in bytes (the working set:
+`memory.current` less `inactive_file`), the peak CPU in cores, the memory
+request and limit from the pod spec, the pod's duration in seconds, and whether
+a container ended `OOMKilled`. When a part ran several pods, the figures are
+those of the pod with the highest memory peak, with the pod count in `pods`
+and `oom_killed` true if any pod was killed. The harness lists the job pods and
+reads their cgroups every `--sample-interval` seconds (2 by default), so a pod
+that lives for less than that can be missed: its peaks are null, never zero.
+`summarize` prints them as one table of job, part, peak memory, limit, peak
+CPU and OOMKilled. The cgroup reading assumes cgroup v2, which kind uses on the
+GitHub runner.
+
 Every product run also records `postgres`: the deltas, over the run, of the
 metadata PostgreSQL's `pg_stat_wal`, the stage's Dagster database in
 `pg_stat_database` and the container's cgroup v2 `cpu.stat`, `cpu.pressure` and
@@ -403,6 +420,8 @@ gh workflow run benchmark.yml -R OpenLakeForge/openlakeforge-bench -f openlakefo
 | --- | --- | --- |
 | `openlakeforge_ref` | `main` | OpenLakeForge branch, tag or commit to measure |
 | `openlakeforge_patch` | empty | A file in `patches/` applied to the OpenLakeForge checkout before it is measured, to measure a candidate fix without a branch in OpenLakeForge; pin `openlakeforge_ref` to the commit the patch was made against |
+| `jobs_size` | `small` | `spec.jobs.size` of the deployed profile (`small`, `medium` or `large`), for scenarios A and B. `small` leaves the profile as it is |
+| `compute_engine` | `trino` | `spec.compute.engine` of the deployed profile (`trino`, `polars`, `duckdb` or `spark`), for scenarios A and B. `trino` leaves the profile as it is. Any other engine adds a dbt pod per product to the job |
 | `etl_scales` | `100 10000` | Fixture replica counts for scenario B, run in order; each reloads at +10%. Empty skips scenario B |
 | `idle_seconds` | `300` | Scenario A's steady-state window |
 | `footprint_and_etl` | `true` | Run scenarios A and B |
@@ -461,8 +480,9 @@ Docker version, and any kind-config or image override in effect.
   with `overwrite`, so the delta step is a full reload at a larger size, not
   an incremental merge.
 - Scenario E's data is the NYC TLC trip records, not a seeded fixture. Past 24 months of data (about 1.2 GB) the months repeat, so a larger file holds each trip more than once. Its Silver contract has no primary key, and Silver has no content checksum, only row counts and Gold's sums.
-- CPU and memory are cluster totals per window, not per pod: a layer's peak
-  includes everything else the cluster did at the same time.
+- A layer's CPU and memory (`cluster_usage`) are cluster totals per window: its
+  peak includes everything else the cluster did at the same time. Scenario B's
+  `pod_peaks` are per pod; the other scenarios record no per-pod figures.
 - Scenario D covers one kill-and-retry case, a run terminated during Bronze.
   Platform restarts and the other failure cases (OpenLakeForge/openlakeforge#343,
   #533 and #53) are not covered yet.

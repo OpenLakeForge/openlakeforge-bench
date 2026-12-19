@@ -33,6 +33,16 @@ on:
         type: choice
         options: [slim, full]
         default: slim
+      jobs_size:
+        description: Size of every Dagster job's pods in the deployed profile (spec.jobs.size), for scenarios A and B
+        type: choice
+        options: [small, medium, large]
+        default: small
+      compute_engine:
+        description: Engine that builds the Gold dbt models (spec.compute.engine), for scenarios A and B
+        type: choice
+        options: [trino, polars, duckdb, spark]
+        default: trino
       many_tables:
         description: Space-separated table counts for scenario C, run in order on one cluster; none skips it (the API turns an empty value into the default)
         default: "100"
@@ -153,6 +163,23 @@ jobs:
         run: |
           sed -i -E "s/^(  preset: )slim$/\1$PRESET/" openlakeforge.yaml
           grep -qx "  preset: $PRESET" openlakeforge.yaml || { echo "::error::could not set preset $PRESET"; exit 1; }
+
+      # The defaults (small, trino) are the profile's own, so they change nothing.
+      - name: Select the job size and compute engine
+        env:
+          JOBS_SIZE: ${{ inputs.jobs_size }}
+          COMPUTE_ENGINE: ${{ inputs.compute_engine }}
+        run: |
+          if [[ "$JOBS_SIZE" != small ]]; then
+            sed -i -E "s/^(  preset: .*)$/\1\n  jobs:\n    size: $JOBS_SIZE/" openlakeforge.yaml
+            grep -qx "  jobs:" openlakeforge.yaml && grep -qx "    size: $JOBS_SIZE" openlakeforge.yaml \
+              || { echo "::error::could not set job size $JOBS_SIZE"; exit 1; }
+          fi
+          if [[ "$COMPUTE_ENGINE" != trino ]]; then
+            sed -i -E "s/^(  preset: .*)$/\1\n  compute:\n    engine: $COMPUTE_ENGINE/" openlakeforge.yaml
+            grep -qx "  compute:" openlakeforge.yaml && grep -qx "    engine: $COMPUTE_ENGINE" openlakeforge.yaml \
+              || { echo "::error::could not set compute engine $COMPUTE_ENGINE"; exit 1; }
+          fi
 
       - name: "Scenario A: install, first pipeline, idle footprint"
         env:
