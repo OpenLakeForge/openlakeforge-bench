@@ -96,3 +96,40 @@ def test_clean_and_existing_cannot_be_combined(external_project: Path, tmp_path:
 
     assert result.exit_code == 1
     assert not (tmp_path / "out" / "result.json").exists()
+
+
+def _etl_parameters(project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
+    monkeypatch.setattr(bench, "etl", lambda *_args, **_kwargs: None)
+    result = _invoke(project, tmp_path, "etl", "--scale", "1", "--delta", "0")
+    assert result.exit_code == 0, result.output
+    return json.loads((tmp_path / "out" / "result.json").read_text())["environment"]["parameters"]
+
+
+def test_the_result_records_the_job_size_the_profile_resolved_to(
+    external_project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    default = _etl_parameters(external_project, tmp_path / "default", monkeypatch)
+    profile = external_project / "openlakeforge.yaml"
+    profile.write_text(
+        profile.read_text().replace("  preset: slim\n", "  preset: slim\n  jobs:\n    size: medium\n"), encoding="utf-8"
+    )
+    medium = _etl_parameters(external_project, tmp_path / "medium", monkeypatch)
+
+    assert default["jobs_size"] == "small"
+    assert medium["jobs_size"] == "medium"
+
+
+def test_deployed_sizing_reads_the_compute_engine_and_is_null_for_an_olf_that_lacks_it() -> None:
+    class Value:
+        def __init__(self, value: str) -> None:
+            self.value = value
+
+    class Topology:
+        jobs_size = Value("medium")
+        compute_engine = Value("polars")
+
+    class OlderTopology:
+        jobs_size = Value("small")
+
+    assert bench.deployed_sizing(Topology()) == {"jobs_size": "medium", "compute_engine": "polars"}
+    assert bench.deployed_sizing(OlderTopology()) == {"jobs_size": "small", "compute_engine": None}

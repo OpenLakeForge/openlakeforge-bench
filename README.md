@@ -46,7 +46,10 @@ reads their cgroups every `--sample-interval` seconds (2 by default), so a pod
 that lives for less than that can be missed: its peaks are null, never zero.
 `summarize` prints them as one table of job, part, peak memory, limit, peak
 CPU and OOMKilled. The cgroup reading assumes cgroup v2, which kind uses on the
-GitHub runner.
+GitHub runner. Scenarios A and B also record `jobs_size` and `compute_engine`
+in the result's `environment.parameters`, as the deployed profile resolves them
+(`small` and `trino` when it sets neither); a field the pinned olf does not know
+is null.
 
 Every product run also records `postgres`: the deltas, over the run, of the
 metadata PostgreSQL's `pg_stat_wal`, the stage's Dagster database in

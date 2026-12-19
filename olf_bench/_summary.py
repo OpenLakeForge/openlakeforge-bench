@@ -12,6 +12,7 @@ from olf_bench._silver_breakdown import SEGMENTS
 LAYERS = ("bronze", "silver", "gold")
 SEGMENT_COLUMNS = SEGMENTS
 _GIB = 1024**3
+_SIZING = (("jobs_size", "job size"), ("compute_engine", "compute engine"))
 
 
 def summarize(paths: Iterable[Path]) -> str:
@@ -26,7 +27,8 @@ def _one(path: Path, document: Mapping[str, Any]) -> str:
         "",
         f"`{path}` · commit `{str(document.get('environment', {}).get('git_commit') or '?')[:7]}`"
         f" · {host.get('cpus', '?')} CPUs · {_gib(host.get('memory_bytes'))} · cgroup {host.get('cgroup', '?')}"
-        f" · preset {params.get('preset', '?')}",
+        f" · preset {params.get('preset', '?')}"
+        + "".join(f" · {label} {params[key]}" for key, label in _SIZING if params.get(key)),
         "",
         "| Step | Status | Wall | Run | Bronze | Silver | Gold | Peak memory | Note |",
         "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
