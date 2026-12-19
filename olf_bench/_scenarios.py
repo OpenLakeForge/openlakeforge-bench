@@ -224,7 +224,7 @@ def _cycle(
 
 
 def launch_order(cfg: E2EConfig) -> list[Any]:
-    """The inventory's products, each after the products whose tables it reads (its dbt step refuses to start before)."""
+    """The inventory's products, each after the products whose tables it reads."""
     products = list(cfg.inventory.products)
     order = cfg.inventory.product_dependencies.launch_order([product.id for product in products])
     return sorted(products, key=lambda product: order.index(product.id))
