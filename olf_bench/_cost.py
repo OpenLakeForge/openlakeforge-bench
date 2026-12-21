@@ -2,9 +2,10 @@
 
 A cloud bill lags by a day and is per month, so a one-hour benchmark cannot read its cost from the invoice. Instead,
 every `interval` seconds the sampler reads what the provider bills for — the nodes and their instance types, the
-PersistentVolumes and their storage classes, the LoadBalancer Services — and node CPU and memory from
-metrics-server (`kubectl top nodes`). Pricing that inventory with `prices/<provider>.yaml` (list prices, VAT
-excluded, each with its source page and the date it was read) gives the cost of any window, prorated to the second.
+PersistentVolumes and their storage classes, node root disks that are block volumes, the LoadBalancer Services —
+and node CPU and memory from metrics-server (`kubectl top nodes`). Pricing that inventory with
+`prices/<provider>.yaml` (list prices, VAT excluded, each with its source page and the date it was read) gives the
+cost of any window, prorated to the second.
 Object storage is priced from byte counts the scenario knows (the dropped files, then Silver's Iceberg files).
 
 The invoice is still the reference: the runbook reconciles these numbers with the provider's billing the next day.
@@ -54,6 +55,8 @@ class CloudSample(Sample):
 
     nodes: dict[str, int] = field(default_factory=dict)
     volumes_gb: dict[str, float] = field(default_factory=dict)
+    # Root filesystem of the nodes by instance type (ephemeral-storage capacity), GB. A little under the disk size.
+    node_disk_gb: dict[str, float] = field(default_factory=dict)
     load_balancers: int = 0
     allocatable_cpu_cores: float = 0.0
     # False when `kubectl top` failed (no metrics-server): cpu_cores and memory_bytes are then 0, not a reading.
@@ -70,6 +73,8 @@ class PriceCatalog:
     control_plane_per_hour: float
     instances_per_hour: dict[str, float]
     block_storage_per_gb_month: dict[str, float]
+    # Instance types whose root disk is a block volume billed apart (Scaleway PRO2, POP2), by price per GB-month.
+    root_disk_per_gb_month: dict[str, float]
     load_balancer_per_hour: float
     object_storage_per_gb_month: float
     raw: dict[str, Any]
@@ -94,6 +99,11 @@ class PriceCatalog:
                 },
                 block_storage_per_gb_month={
                     name: float(item["per_gb_month"]) for name, item in data["block_storage"].items()
+                },
+                root_disk_per_gb_month={
+                    name.lower(): float(data["block_storage"][item["root_disk"]]["per_gb_month"])
+                    for name, item in data["instances"].items()
+                    if "root_disk" in item
                 },
                 load_balancer_per_hour=float(data["load_balancer"]["per_hour"]),
                 object_storage_per_gb_month=float(data["object_storage"]["per_gb_month"]),
@@ -125,12 +135,15 @@ def read_inventory(kubectl: Kubectl, *, now: Callable[[], float]) -> CloudSample
     """Nodes by instance type, PersistentVolumes by storage class, LoadBalancers, and node usage."""
     nodes_json = json.loads(kubectl(["get", "nodes", "-o", "json"]))
     nodes: dict[str, int] = {}
+    disks: dict[str, float] = {}
     allocatable = 0.0
     for node in nodes_json.get("items", []):
         labels = node.get("metadata", {}).get("labels", {})
         kind = next((labels[label] for label in INSTANCE_TYPE_LABELS if label in labels), "unknown").lower()
         nodes[kind] = nodes.get(kind, 0) + 1
         allocatable += quantity(node.get("status", {}).get("allocatable", {}).get("cpu", "0"))
+        disk = node.get("status", {}).get("capacity", {}).get("ephemeral-storage", "0")
+        disks[kind] = disks.get(kind, 0.0) + quantity(disk) / 1e9
     volumes: dict[str, float] = {}
     for volume in json.loads(kubectl(["get", "pv", "-o", "json"])).get("items", []):
         spec = volume.get("spec", {})
@@ -152,6 +165,7 @@ def read_inventory(kubectl: Kubectl, *, now: Callable[[], float]) -> CloudSample
         memory_bytes=memory,
         nodes=dict(sorted(nodes.items())),
         volumes_gb={name: round(gb, 3) for name, gb in sorted(volumes.items())},
+        node_disk_gb={name: round(gb, 3) for name, gb in sorted(disks.items())},
         load_balancers=balancers,
         allocatable_cpu_cores=round(allocatable, 3),
         usage_available=usage,
@@ -194,8 +208,9 @@ def hourly_rate(sample: CloudSample, catalog: PriceCatalog, object_bytes: int = 
     per_hour = {
         "nodes": sum(count * catalog.instances_per_hour.get(kind, 0.0) for kind, count in sample.nodes.items()),
         "control_plane": catalog.control_plane_per_hour,
-        "block_storage": sum(
-            gb * catalog.block_storage_per_gb_month.get(name, 0.0) for name, gb in sample.volumes_gb.items()
+        "block_storage": (
+            sum(gb * catalog.block_storage_per_gb_month.get(name, 0.0) for name, gb in sample.volumes_gb.items())
+            + sum(gb * catalog.root_disk_per_gb_month.get(kind, 0.0) for kind, gb in sample.node_disk_gb.items())
         )
         / catalog.hours_per_month,
         "load_balancers": sample.load_balancers * catalog.load_balancer_per_hour,

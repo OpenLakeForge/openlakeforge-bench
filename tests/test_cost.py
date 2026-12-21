@@ -15,6 +15,7 @@ from olf_bench._cost import (
     StorageTimeline,
     catalog_for,
     etl_cost,
+    hourly_rate,
     node_top,
     quantity,
     read_inventory,
@@ -69,11 +70,11 @@ def test_read_inventory_counts_billed_resources() -> None:
             "items": [
                 {
                     "metadata": {"labels": {"node.kubernetes.io/instance-type": "small"}},
-                    "status": {"allocatable": {"cpu": "3920m"}},
+                    "status": {"allocatable": {"cpu": "3920m"}, "capacity": {"ephemeral-storage": "100G"}},
                 },
                 {
                     "metadata": {"labels": {"node.kubernetes.io/instance-type": "small"}},
-                    "status": {"allocatable": {"cpu": "3920m"}},
+                    "status": {"allocatable": {"cpu": "3920m"}, "capacity": {"ephemeral-storage": "50G"}},
                 },
                 {"metadata": {"labels": {}}, "status": {"allocatable": {"cpu": "2"}}},
             ]
@@ -96,6 +97,7 @@ def test_read_inventory_counts_billed_resources() -> None:
 
     assert sample.nodes == {"small": 2, "unknown": 1}
     assert sample.volumes_gb == {"fast": 15.0}
+    assert sample.node_disk_gb == {"small": 150.0, "unknown": 0.0}
     assert sample.load_balancers == 1
     assert sample.allocatable_cpu_cores == 9.84
     assert (sample.at, sample.cpu_cores, sample.memory_bytes) == (5.0, 1.0, 2**30)
@@ -178,6 +180,31 @@ def test_catalog_adds_a_billed_local_disk_to_the_node_price(tmp_path: Path) -> N
 
 def test_shipped_ovhcloud_catalog_prices_the_node_disk() -> None:
     assert catalog_for("ovhcloud").instances_per_hour["b3-32"] == pytest.approx(0.2046 + 200 * 0.000146)
+
+
+def test_hourly_rate_prices_a_root_disk_billed_as_block_storage(tmp_path: Path) -> None:
+    path = tmp_path / "rootcloud.yaml"
+    path.write_text(
+        "provider: rootcloud\nregion: r\ncurrency: EUR\nread_on: 2026-12-21\nhours_per_month: 100\n"
+        "control_plane: {per_hour: 0}\n"
+        "instances: {blockroot: {per_hour: 1, root_disk: ssd}, localroot: {per_hour: 1}}\n"
+        "block_storage: {ssd: {per_gb_month: 2}}\nload_balancer: {per_hour: 0}\nobject_storage: {per_gb_month: 0}\n",
+        encoding="utf-8",
+    )
+    catalog = PriceCatalog.load(path)
+    sample = CloudSample(
+        at=0.0,
+        cpu_cores=0.0,
+        memory_bytes=0,
+        nodes={"blockroot": 3, "localroot": 1},
+        node_disk_gb={"blockroot": 450.0, "localroot": 100.0},
+    )
+    # Only the block-backed root disks: 450 GB x 2 per GB-month / 100 hours.
+    assert hourly_rate(sample, catalog)["per_hour"]["block_storage"] == pytest.approx(9.0)
+
+
+def test_shipped_scaleway_catalog_bills_the_pro2_root_disk() -> None:
+    assert catalog_for("scaleway").root_disk_per_gb_month["pro2-s"] == pytest.approx(0.0949)
 
 
 def test_catalog_for_names_the_missing_file(tmp_path: Path) -> None:
