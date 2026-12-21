@@ -172,6 +172,7 @@ def _describe(sample: _cost.CloudSample) -> dict[str, Any]:
         "nodes": sample.nodes,
         "allocatable_cpu_cores": sample.allocatable_cpu_cores,
         "volumes_gb": sample.volumes_gb,
+        "node_disk_gb": sample.node_disk_gb,
         "load_balancers": sample.load_balancers,
         "cpu_cores": sample.cpu_cores if sample.usage_available else None,
         "memory_bytes": sample.memory_bytes if sample.usage_available else None,
