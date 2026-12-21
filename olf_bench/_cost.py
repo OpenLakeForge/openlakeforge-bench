@@ -85,8 +85,13 @@ class PriceCatalog:
                 read_on=str(data["read_on"]),
                 hours_per_month=float(data.get("hours_per_month", 730)),
                 control_plane_per_hour=float(data["control_plane"]["per_hour"]),
-                # Node labels spell instance types in either case (DEV1-XL, dev1-xl): match without it.
-                instances_per_hour={name.lower(): float(item["per_hour"]) for name, item in data["instances"].items()},
+                # Node labels spell instance types in either case (DEV1-XL, dev1-xl): match without it. A node's
+                # local disk, where the provider bills it apart (OVHcloud), is part of its hourly price.
+                instances_per_hour={
+                    name.lower(): float(item["per_hour"])
+                    + float(item.get("local_disk_gib", 0)) * float(data.get("local_disk", {}).get("per_gib_hour", 0))
+                    for name, item in data["instances"].items()
+                },
                 block_storage_per_gb_month={
                     name: float(item["per_gb_month"]) for name, item in data["block_storage"].items()
                 },

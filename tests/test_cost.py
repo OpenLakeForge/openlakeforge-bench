@@ -161,6 +161,25 @@ def test_shipped_catalogs_load(provider: str) -> None:
     assert (PRICES_DIR / f"{provider}.yaml").is_file()
 
 
+def test_catalog_adds_a_billed_local_disk_to_the_node_price(tmp_path: Path) -> None:
+    path = tmp_path / "diskcloud.yaml"
+    path.write_text(
+        "provider: diskcloud\nregion: r\ncurrency: EUR\nread_on: 2026-12-21\n"
+        "control_plane: {per_hour: 0}\n"
+        "instances: {big: {per_hour: 0.2, local_disk_gib: 200}, plain: {per_hour: 0.1}}\n"
+        "local_disk: {per_gib_hour: 0.0001}\n"
+        "block_storage: {}\nload_balancer: {per_hour: 0}\nobject_storage: {per_gb_month: 0}\n",
+        encoding="utf-8",
+    )
+    catalog = PriceCatalog.load(path)
+    assert catalog.instances_per_hour["big"] == pytest.approx(0.22)
+    assert catalog.instances_per_hour["plain"] == pytest.approx(0.1)
+
+
+def test_shipped_ovhcloud_catalog_prices_the_node_disk() -> None:
+    assert catalog_for("ovhcloud").instances_per_hour["b3-32"] == pytest.approx(0.2046 + 200 * 0.000146)
+
+
 def test_catalog_for_names_the_missing_file(tmp_path: Path) -> None:
     with pytest.raises(BenchError, match="no price catalog"):
         catalog_for("nowhere", tmp_path)
