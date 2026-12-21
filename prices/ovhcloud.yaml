@@ -15,11 +15,13 @@ sources:
 control_plane: {per_hour: 0.0, plan: free}
 
 # Keys are node.kubernetes.io/instance-type values, matched without case. Linux, hourly (monthly_billed false).
+# local_disk_gib is a b3 flavor's local disk, from the project's flavor list in GRA11 on 2026-12-21. Only b3 has it:
+# the bill showed b3 disks charged and d2 disks free, and c3 and r3 were not on it.
 instances:
-  b3-8: {per_hour: 0.0512, vcpu: 2, memory_gib: 8}
-  b3-16: {per_hour: 0.1023, vcpu: 4, memory_gib: 16, note: olf default}
-  b3-32: {per_hour: 0.2046, vcpu: 8, memory_gib: 32}
-  b3-64: {per_hour: 0.4092, vcpu: 16, memory_gib: 64}
+  b3-8: {per_hour: 0.0512, vcpu: 2, memory_gib: 8, local_disk_gib: 50}
+  b3-16: {per_hour: 0.1023, vcpu: 4, memory_gib: 16, local_disk_gib: 100, note: olf default}
+  b3-32: {per_hour: 0.2046, vcpu: 8, memory_gib: 32, local_disk_gib: 200}
+  b3-64: {per_hour: 0.4092, vcpu: 16, memory_gib: 64, local_disk_gib: 400}
   c3-4: {per_hour: 0.0457, vcpu: 2, memory_gib: 4}
   c3-8: {per_hour: 0.0913, vcpu: 4, memory_gib: 8}
   c3-16: {per_hour: 0.1825, vcpu: 8, memory_gib: 16}
@@ -29,6 +31,10 @@ instances:
   r3-32: {per_hour: 0.1324, vcpu: 4, memory_gib: 32}
   r3-64: {per_hour: 0.2648, vcpu: 8, memory_gib: 64}
   r3-128: {per_hour: 0.53, vcpu: 16, memory_gib: 128}
+
+# OVHcloud bills a b3 instance's local disk apart from the instance, and the prices page leaves it out. Rate read
+# back from the project's December 2026 bill (b3-8, b3-16 and b3-32 lines); the loader adds it to each node's price.
+local_disk: {per_gib_hour: 0.000146}
 
 # Block Storage by MKS StorageClass name: High Speed Gen2 is 0.000119/GB/h, Classic 0.000059/GB/h.
 block_storage:
