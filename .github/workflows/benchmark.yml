@@ -79,8 +79,10 @@ on:
 permissions:
   contents: read
 
+# One run at a time per engine, size and scale. GitHub keeps only one run waiting in a group and cancels
+# the rest, so a comparison of engines needs a group for each; every run has its own runner either way.
 concurrency:
-  group: benchmark
+  group: benchmark-${{ inputs.compute_engine }}-${{ inputs.jobs_size }}-${{ inputs.etl_scales }}
   cancel-in-progress: false
 
 jobs:
@@ -207,10 +209,11 @@ jobs:
       - name: Summarize
         if: ${{ always() }}
         run: |
+          set -o pipefail
           shopt -s nullglob
           files=("$RESULTS"/*/result.json)
           if (( ${#files[@]} )); then
-            uv run --project tools/olf --locked python -m olf_bench summarize "${files[@]}" >> "$GITHUB_STEP_SUMMARY"
+            uv run --project tools/olf --locked python -m olf_bench summarize "${files[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "No benchmark result was written." >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -329,10 +332,11 @@ jobs:
       - name: Summarize
         if: ${{ always() }}
         run: |
+          set -o pipefail
           shopt -s nullglob
           files=("$RESULTS"/*/result.json)
           if (( ${#files[@]} )); then
-            uv run --project tools/olf --locked python -m olf_bench summarize "${files[@]}" >> "$GITHUB_STEP_SUMMARY"
+            uv run --project tools/olf --locked python -m olf_bench summarize "${files[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "No benchmark result was written." >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -461,10 +465,11 @@ jobs:
       - name: Summarize
         if: ${{ always() }}
         run: |
+          set -o pipefail
           shopt -s nullglob
           files=("$RESULTS"/*/result.json)
           if (( ${#files[@]} )); then
-            uv run --project tools/olf --locked python -m olf_bench summarize "${files[@]}" >> "$GITHUB_STEP_SUMMARY"
+            uv run --project tools/olf --locked python -m olf_bench summarize "${files[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "No benchmark result was written." >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -600,10 +605,11 @@ jobs:
       - name: Summarize
         if: ${{ always() }}
         run: |
+          set -o pipefail
           shopt -s nullglob
           files=("$RESULTS"/*/result.json)
           if (( ${#files[@]} )); then
-            uv run --project tools/olf --locked python -m olf_bench summarize "${files[@]}" >> "$GITHUB_STEP_SUMMARY"
+            uv run --project tools/olf --locked python -m olf_bench summarize "${files[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "No benchmark result was written." >> "$GITHUB_STEP_SUMMARY"
           fi
