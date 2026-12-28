@@ -163,13 +163,16 @@ def _build(
             detail["oom_killed"] = sorted(pods.oom_killed.get(detail.get("run_id", ""), set()))
             if price is not None:
                 detail["cost"] = price(detail.get("start") or start, detail.get("end") or end)
-    # Where Gold computes: Trino's coordinator, or the dbt step's own pod.
-    part = detail["usage"].get("trino" if engine == "trino" else "dbt", {})
+    # Where Gold computes: Trino's coordinator, or the dbt step's own pod. The CPU adds the run pod, where dbt itself
+    # runs on Trino; in the dbt pod it is already counted.
+    parts = detail["usage"]
+    part = parts.get("trino" if engine == "trino" else "dbt", {})
+    cpu = [used["cpu_seconds"] for used in (part, parts.get("run", {})) if "cpu_seconds" in used]
     return {
         "run_seconds": detail.get("seconds"),
         "gold_seconds": detail.get("layers", {}).get("gold", {}).get("seconds"),
         "memory_peak_bytes": part.get("memory_peak_bytes"),
-        "cpu_seconds": part.get("cpu_seconds"),
+        "cpu_seconds": round(sum(cpu), 3) if cpu else None,
         "cost": (detail.get("cost") or {}).get("total"),
         "currency": (detail.get("cost") or {}).get("currency"),
     }

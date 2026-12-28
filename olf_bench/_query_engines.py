@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from olf.infra.e2e._shell import E2EConfig, E2EError, kubectl
+from olf.infra.e2e._shell import E2EConfig, E2EError, cfg_environ, kubectl
 from olf.infra.e2e._trino import stage_catalog_name
 
 from olf_bench import _query_client
@@ -36,6 +36,9 @@ from olf_bench._record import BenchError, BenchRecord
 
 NAME = "olf-bench-query"
 START_SECONDS = 600
+# Once the pod is ready: an engine that cannot read the tables by then never will.
+ANSWER_SECONDS = 120
+BUCKETS = tuple(f"OPENLAKEFORGE_STORAGE_{layer}_BUCKET" for layer in ("BRONZE", "SILVER", "GOLD"))
 # Scans of every Silver row: what a person exploring the data asks, past what a dashboard reads.
 SILVER_QUERIES = {
     "silver_totals": "SELECT count(*) AS trips, sum(total_amount) AS amount FROM {trips}",
@@ -84,16 +87,21 @@ def queries(engine: str, catalog: str, entities: Sequence[str]) -> tuple[dict[st
 
 
 def pod_manifest(
-    index: int, namespace: str, image: str, code_server: Mapping[str, Any], pod: DuckDbPod | None
+    index: int,
+    namespace: str,
+    image: str,
+    code_server: Mapping[str, Any],
+    pod: DuckDbPod | None,
+    contract: Mapping[str, str],
 ) -> dict[str, Any]:
     """A pod with the `client` container and, for DuckDB, the query image's server set up as the platform does.
 
     `code_server` is the stage's code server pod: the client takes its environment, by reference where that is a
-    Secret. The run-pod label is what lets the pod reach Polaris, the object store and Trino through the stage's
+    Secret. `contract` is the stage's own environment, which names every bucket; the code server's lacks Gold's. The
+    run-pod label is what lets the pod reach Polaris, the object store and Trino through the stage's
     network policies.
     """
     stage = code_server["spec"]["containers"][0]
-    env = {item["name"]: item.get("value", "") for item in stage.get("env") or []}
     token = {"name": "QUACK_TOKEN", "value": secrets.token_urlsafe(24)}
     locked = {
         "allowPrivilegeEscalation": False,
@@ -112,8 +120,7 @@ def pod_manifest(
         }
     ]
     if pod is not None:
-        buckets = [env.get(f"OPENLAKEFORGE_STORAGE_{layer}_BUCKET") for layer in ("BRONZE", "SILVER", "GOLD")]
-        directories = [f"s3://{bucket}/" for bucket in buckets if bucket] + [env["OPENLAKEFORGE_CATALOG_REST_URI"]]
+        directories = [f"s3://{contract[name]}/" for name in BUCKETS] + [contract["OPENLAKEFORGE_CATALOG_REST_URI"]]
         default = pod.memory == DuckDbPod.memory
         ready = "import socket; socket.create_connection(('127.0.0.1', 9494), 1).close()"
         containers.append(
@@ -196,7 +203,9 @@ class QueryPods:
 
     def start(self, index: int) -> float:
         """Start pod `index` and return the seconds from its creation to the first answer about a Gold table."""
-        manifest = pod_manifest(index, self.cfg.namespace, self._image, self._code_server, self._pod)
+        manifest = pod_manifest(
+            index, self.cfg.namespace, self._image, self._code_server, self._pod, cfg_environ(self.cfg)
+        )
         begun = time.monotonic()
         kubectl(self.cfg, ["create", "-f", "-"], capture=True, input_text=json.dumps(manifest))
         kubectl(
@@ -205,7 +214,7 @@ class QueryPods:
             + [f"--timeout={START_SECONDS}s"],
             capture=True,
         )
-        answer = self.ask(index, {"ready": self._probe}, wait_seconds=START_SECONDS)[-1]
+        answer = self.ask(index, {"ready": self._probe}, wait_seconds=ANSWER_SECONDS)[-1]
         if answer.get("error"):
             raise BenchError(f"{self.engine} did not answer: {answer['error']}")
         return round(time.monotonic() - begun, 3)

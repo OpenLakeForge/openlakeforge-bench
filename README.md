@@ -427,7 +427,7 @@ PYTHONPATH=~/src/openlakeforge-bench uv run --project tools/olf --locked python 
 per corpus size. Then, for each engine of `--compute-engines` (`trino polars duckdb`), the stage's artifacts are
 deployed with that engine and the Gold models alone are rebuilt `--repeats` times. The project is scenario H's Gold:
 one fact table over every Silver row and four marts built from it. Each build records its Gold time, the peak memory
-and CPU of where Gold computes (Trino's coordinator, or the dbt step's own pod), whether a container was OOM-killed
+of where Gold computes (Trino's coordinator, or the dbt step's own pod), its CPU with the run pod's added, whether a container was OOM-killed
 and, on a cloud, the platform's list price while it ran. Its totals are checked against the corpus. An engine that
 fails is a result: its error is recorded and the next one runs.
 

@@ -205,7 +205,7 @@ def main(request: dict, env) -> int:
             except Exception as exc:  # noqa: BLE001 - not up yet, until the deadline
                 if time.monotonic() >= deadline:
                     print(json.dumps({"name": "ready", "error": reason(exc)}), flush=True)
-                    return 1
+                    return 0  # the line says it failed; a non-zero exit would make kubectl drop it
                 time.sleep(0.25)
     engine = make()
     for name, sql in request["queries"].items():

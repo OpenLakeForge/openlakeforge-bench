@@ -31,12 +31,19 @@ CODE_SERVER = {
             {
                 "env": [
                     {"name": "OPENLAKEFORGE_STORAGE_SILVER_BUCKET", "value": "acme-dev-silver"},
-                    {"name": "OPENLAKEFORGE_CATALOG_REST_URI", "value": "http://polaris:8181/api/catalog"},
                 ],
                 "envFrom": [{"secretRef": {"name": "stage-storage"}}],
             }
         ],
     }
+}
+
+# The code server above has no Gold bucket, as OpenLakeForge's RUNTIME_ENV leaves it out; the stage's contract has it.
+CONTRACT = {
+    "OPENLAKEFORGE_STORAGE_BRONZE_BUCKET": "acme-dev-bronze",
+    "OPENLAKEFORGE_STORAGE_SILVER_BUCKET": "acme-dev-silver",
+    "OPENLAKEFORGE_STORAGE_GOLD_BUCKET": "acme-dev-gold",
+    "OPENLAKEFORGE_CATALOG_REST_URI": "http://polaris:8181/api/catalog",
 }
 
 
@@ -138,24 +145,29 @@ def test_job_pods_lists_the_running_ones_and_remembers_the_killed_ones() -> None
 
 
 def test_the_query_pod_is_the_platforms_and_names_the_stage_secret_without_reading_it() -> None:
-    manifest = pod_manifest(0, "dev", "img", CODE_SERVER, DuckDbPod())
+    manifest = pod_manifest(0, "dev", "img", CODE_SERVER, DuckDbPod(), CONTRACT)
     client_container, server = manifest["spec"]["containers"]
 
     assert server["resources"] == {"requests": {"cpu": "250m", "memory": "256Mi"}, "limits": {"memory": "2Gi"}}
     env = {item["name"]: item["value"] for item in server["env"]}
-    assert env["ALLOWED_DIRECTORIES"] == "s3://acme-dev-silver/,http://polaris:8181/api/catalog"
+    assert env["ALLOWED_DIRECTORIES"].split(",") == [
+        "s3://acme-dev-bronze/",
+        "s3://acme-dev-silver/",
+        "s3://acme-dev-gold/",
+        "http://polaris:8181/api/catalog",
+    ]
     # The server itself holds no stage credential: only the client, which writes them into DuckDB's secrets.
     assert "envFrom" not in server
     assert client_container["envFrom"] == [{"secretRef": {"name": "stage-storage"}}]
     assert manifest["metadata"]["labels"]["app.kubernetes.io/component"] == "run_worker"
-    assert [item["name"] for item in pod_manifest(0, "dev", "img", CODE_SERVER, None)["spec"]["containers"]] == [
-        "client"
-    ]
+    assert [
+        item["name"] for item in pod_manifest(0, "dev", "img", CODE_SERVER, None, CONTRACT)["spec"]["containers"]
+    ] == ["client"]
 
 
 def test_a_larger_query_pod_requests_what_it_may_use() -> None:
     pod = DuckDbPod.parse("16Gi/4/20Gi", "keyed")
-    server = pod_manifest(0, "dev", "img", CODE_SERVER, pod)["spec"]["containers"][1]
+    server = pod_manifest(0, "dev", "img", CODE_SERVER, pod, CONTRACT)["spec"]["containers"][1]
 
     assert pod.name == "duckdb-16gi-keyed"
     assert server["resources"]["requests"] == {"cpu": "4", "memory": "16Gi"}
@@ -283,3 +295,16 @@ def test_cloud_engines_refuses_a_plan_it_could_not_finish(tmp_path: Path, option
 
     assert result.exit_code != 0
     assert message in result.output
+
+
+def test_an_engine_that_never_answers_says_why(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def refuse(_env: Any, _credentials: str) -> None:
+        raise RuntimeError("Permission Error: Cannot access s3://acme-dev-gold/")
+
+    monkeypatch.setattr(client, "DuckDb", refuse)
+    request = {"engine": "duckdb", "credentials": "vended", "queries": {"ready": "SELECT 1"}, "wait_seconds": 0.01}
+
+    assert client.main(request, {}) == 0
+    assert "Permission Error" in json.loads(capsys.readouterr().out)["error"]
