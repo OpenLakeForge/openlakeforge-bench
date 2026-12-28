@@ -156,6 +156,7 @@ def test_the_query_pod_is_the_platforms_and_names_the_stage_secret_without_readi
         "s3://acme-dev-silver/",
         "s3://acme-dev-gold/",
         "http://polaris:8181/api/catalog",
+        "/etc/ssl/certs/",
     ]
     # The server itself holds no stage credential: only the client, which writes them into DuckDB's secrets.
     assert "envFrom" not in server
@@ -171,7 +172,7 @@ def test_a_larger_query_pod_requests_what_it_may_use() -> None:
     server = pod_manifest(0, "dev", "img", CODE_SERVER, pod, CONTRACT)["spec"]["containers"][1]
 
     assert pod.name == "duckdb-16gi-keyed"
-    assert server["resources"]["requests"] == {"cpu": "4", "memory": "16Gi"}
+    assert server["resources"]["requests"] == {"cpu": "2000m", "memory": "16Gi"}
 
 
 ENVIRON = {

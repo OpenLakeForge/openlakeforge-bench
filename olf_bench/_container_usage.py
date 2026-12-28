@@ -9,6 +9,7 @@ A container that lived between two samples has no reading, and is absent, never 
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import threading
 import time
@@ -16,16 +17,28 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from olf.infra.e2e._shell import E2EConfig, E2EError, kubectl
+from olf.infra.e2e._shell import E2EConfig, E2EError
+from olf.infra.stage_run import _kubectl_adapter
 
 from olf_bench._pod_peaks import _oom_killed, _part
 from olf_bench._record import BenchError
 from olf_bench._silver_breakdown import FLOE_RUN_LABEL
 
+READ_TIMEOUT_SECONDS = 15.0
 READ_CGROUP = (
     'cd /sys/fs/cgroup; read M < memory.current; while read K V; do [ "$K" = inactive_file ] && I=$V; '
     'done < memory.stat; while read K V; do [ "$K" = usage_usec ] && C=$V; done < cpu.stat; echo "$M $I $C"'
 )
+
+
+def _kubectl(cfg: E2EConfig, args: list[str]) -> str:
+    """`olf`'s kubectl with a time limit: a connection the network dropped would stop the sampling for minutes."""
+    argv = _kubectl_adapter(cfg.environ).argv(args, context=cfg.kube_context)
+    env = {**os.environ, **(cfg.environ or {})}
+    done = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=READ_TIMEOUT_SECONDS, check=False)
+    if done.returncode:
+        raise BenchError(f"kubectl {args[0]} failed: {done.stderr.strip()}")
+    return done.stdout
 
 
 @dataclass(frozen=True)
@@ -70,9 +83,7 @@ class ContainerUsage:
     def on(cls, cfg: E2EConfig, targets: Callable[[], Sequence[Container]], *, interval: float) -> ContainerUsage:
         def read(target: Container) -> str:
             chosen = ["-c", target.container] if target.container else []
-            return kubectl(
-                cfg, ["exec", "-n", target.namespace, target.pod, *chosen, "--", "sh", "-c", READ_CGROUP], capture=True
-            )
+            return _kubectl(cfg, ["exec", "-n", target.namespace, target.pod, *chosen, "--", "sh", "-c", READ_CGROUP])
 
         return cls(targets, read, interval=interval)
 
@@ -137,9 +148,7 @@ class JobPods:
 
     @classmethod
     def of(cls, cfg: E2EConfig) -> JobPods:
-        return cls(
-            lambda: kubectl(cfg, ["get", "pods", "-n", cfg.namespace, "-l", FLOE_RUN_LABEL, "-o", "json"], capture=True)
-        )
+        return cls(lambda: _kubectl(cfg, ["get", "pods", "-n", cfg.namespace, "-l", FLOE_RUN_LABEL, "-o", "json"]))
 
     def running(self) -> list[Container]:
         found = []

@@ -35,7 +35,7 @@ from olf_bench._parquet_project import GOLD_SCHEMA, SILVER_SCHEMA
 from olf_bench._record import BenchError, BenchRecord
 
 NAME = "olf-bench-query"
-START_SECONDS = 600
+START_SECONDS = 240
 # Once the pod is ready: an engine that cannot read the tables by then never will.
 ANSWER_SECONDS = 120
 BUCKETS = tuple(f"OPENLAKEFORGE_STORAGE_{layer}_BUCKET" for layer in ("BRONZE", "SILVER", "GOLD"))
@@ -121,6 +121,8 @@ def pod_manifest(
     ]
     if pod is not None:
         directories = [f"s3://{contract[name]}/" for name in BUCKETS] + [contract["OPENLAKEFORGE_CATALOG_REST_URI"]]
+        # A cloud store answers over HTTPS, and the locked server reads no CA certificate it was not given.
+        directories.append("/etc/ssl/certs/")
         default = pod.memory == DuckDbPod.memory
         ready = "import socket; socket.create_connection(('127.0.0.1', 9494), 1).close()"
         containers.append(
@@ -133,11 +135,11 @@ def pod_manifest(
                     {"name": "TMP_SIZE", "value": pod.tmp},
                     {"name": "DUCKDB_THREADS", "value": str(pod.threads)},
                 ],
-                # The platform's requests at its own size; a larger pod asks for what it may use, so it is placed
-                # on a node that has it.
+                # The platform's requests at its own size; a larger pod asks for its memory and half a CPU per thread,
+                # so two of them fit on an 8 CPU node.
                 "resources": {
                     "requests": {
-                        "cpu": "250m" if default else str(pod.threads),
+                        "cpu": "250m" if default else f"{pod.threads * 500}m",
                         "memory": "256Mi" if default else pod.memory,
                     },
                     "limits": {"memory": pod.memory},

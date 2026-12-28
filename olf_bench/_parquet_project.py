@@ -416,6 +416,9 @@ macro-paths: ["macros"]
 target-path: "target"
 clean-targets: ["target", "dbt_packages"]
 
+# DuckDB's cache of remote files fills its memory limit, and the pod is then OOM-killed (24 GiB, at 40 GB).
+on-run-start: "{{% if target.type == 'duckdb' %}}SET enable_external_file_cache = false{{% endif %}}"
+
 models:
   gold:
     +database: "{{{{ env_var('OPENLAKEFORGE_CATALOG_NAME') }}}}"

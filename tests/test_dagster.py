@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from types import SimpleNamespace
 from typing import Any
 
@@ -37,3 +37,14 @@ def test_the_dagster_route_is_revivable(monkeypatch: pytest.MonkeyPatch) -> None
         pass
 
     assert seen["revivable"] is True
+
+
+def test_the_client_waits_for_the_port_of_the_step_before(monkeypatch: pytest.MonkeyPatch) -> None:
+    states = iter([True, True, False])
+    monkeypatch.setattr(bench_dagster, "_in_use", lambda _port: next(states))
+    monkeypatch.setattr(bench_dagster.time, "sleep", lambda _seconds: None)
+    monkeypatch.setattr(bench_dagster.dagster_jobs, "dagster_client", lambda _cfg: nullcontext("client"))
+
+    with bench_dagster.dagster_client(SimpleNamespace(dagster_local_port=13000)) as client:
+        assert client == "client"
+    assert next(states, None) is None

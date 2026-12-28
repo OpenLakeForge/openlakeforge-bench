@@ -544,7 +544,7 @@ def cloud_engines_command(
         "", "--query-image", help="OpenLakeForge's duckdb-query image, where the cluster can pull it."
     ),
     compute_engines: str = typer.Option("trino polars duckdb", "--compute-engines", help=_COMPUTE_HELP),
-    query_pods: str = typer.Option("2Gi/2/1Gi 16Gi/4/20Gi", "--query-pods", help=_PODS_HELP),
+    query_pods: str = typer.Option("2Gi/2/1Gi 12Gi/4/20Gi", "--query-pods", help=_PODS_HELP),
     users: str = typer.Option("1 3", "--users", help="Numbers of people asking the dashboard queries at once."),
     rounds: int = typer.Option(5, "--rounds", min=2, help="Times each dashboard query is asked."),
     query_timeout: float = typer.Option(600.0, "--query-timeout-seconds", help="Limit for one query."),
