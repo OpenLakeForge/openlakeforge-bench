@@ -777,8 +777,8 @@ wheels = [
 
 [[package]]
 name = "openlakeforge"
-version = "0.8.0b1"
-source = { git = "https://github.com/OpenLakeForge/openlakeforge?subdirectory=tools%2Folf&rev=15a4b1a97fb273e85410461e64e5452844dc1250#15a4b1a97fb273e85410461e64e5452844dc1250" }
+version = "0.8.0"
+source = { git = "https://github.com/OpenLakeForge/openlakeforge?subdirectory=tools%2Folf&rev=32684745cf16170743946ea1179600e19d7aae9d#32684745cf16170743946ea1179600e19d7aae9d" }
 dependencies = [
     { name = "azure-identity" },
     { name = "azure-mgmt-containerservice" },
@@ -815,9 +815,9 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "openlakeforge", git = "https://github.com/OpenLakeForge/openlakeforge?subdirectory=tools%2Folf&rev=15a4b1a97fb273e85410461e64e5452844dc1250" },
-    { name = "openlakeforge-core", git = "https://github.com/OpenLakeForge/openlakeforge?subdirectory=packages%2Fcore&rev=15a4b1a97fb273e85410461e64e5452844dc1250" },
-    { name = "openlakeforge-lakehouse-services", git = "https://github.com/OpenLakeForge/openlakeforge?subdirectory=packages%2Flakehouse-services&rev=15a4b1a97fb273e85410461e64e5452844dc1250" },
+    { name = "openlakeforge", git = "https://github.com/OpenLakeForge/openlakeforge?subdirectory=tools%2Folf&rev=32684745cf16170743946ea1179600e19d7aae9d" },
+    { name = "openlakeforge-core", git = "https://github.com/OpenLakeForge/openlakeforge?subdirectory=packages%2Fcore&rev=32684745cf16170743946ea1179600e19d7aae9d" },
+    { name = "openlakeforge-lakehouse-services", git = "https://github.com/OpenLakeForge/openlakeforge?subdirectory=packages%2Flakehouse-services&rev=32684745cf16170743946ea1179600e19d7aae9d" },
 ]
 
 [package.metadata.requires-dev]
@@ -830,16 +830,16 @@ dev = [
 
 [[package]]
 name = "openlakeforge-core"
-version = "0.8.0b1"
-source = { git = "https://github.com/OpenLakeForge/openlakeforge?subdirectory=packages%2Fcore&rev=15a4b1a97fb273e85410461e64e5452844dc1250#15a4b1a97fb273e85410461e64e5452844dc1250" }
+version = "0.8.0"
+source = { git = "https://github.com/OpenLakeForge/openlakeforge?subdirectory=packages%2Fcore&rev=32684745cf16170743946ea1179600e19d7aae9d#32684745cf16170743946ea1179600e19d7aae9d" }
 dependencies = [
     { name = "pyyaml" },
 ]
 
 [[package]]
 name = "openlakeforge-lakehouse-services"
-version = "0.8.0b1"
-source = { git = "https://github.com/OpenLakeForge/openlakeforge?subdirectory=packages%2Flakehouse-services&rev=15a4b1a97fb273e85410461e64e5452844dc1250#15a4b1a97fb273e85410461e64e5452844dc1250" }
+version = "0.8.0"
+source = { git = "https://github.com/OpenLakeForge/openlakeforge?subdirectory=packages%2Flakehouse-services&rev=32684745cf16170743946ea1179600e19d7aae9d#32684745cf16170743946ea1179600e19d7aae9d" }
 dependencies = [
     { name = "openlakeforge-core" },
     { name = "pyyaml" },
@@ -848,8 +848,8 @@ dependencies = [
 
 [[package]]
 name = "openlakeforge-runtime"
-version = "0.8.0b1"
-source = { git = "https://github.com/OpenLakeForge/openlakeforge?subdirectory=packages%2Fruntime&rev=15a4b1a97fb273e85410461e64e5452844dc1250#15a4b1a97fb273e85410461e64e5452844dc1250" }
+version = "0.8.0"
+source = { git = "https://github.com/OpenLakeForge/openlakeforge?subdirectory=packages%2Fruntime&rev=32684745cf16170743946ea1179600e19d7aae9d#32684745cf16170743946ea1179600e19d7aae9d" }
 dependencies = [
     { name = "openlakeforge-core" },
 ]

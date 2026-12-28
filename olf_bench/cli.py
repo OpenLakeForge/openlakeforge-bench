@@ -747,9 +747,7 @@ def _run(
 ) -> None:
     import olf_bench as bench
 
-    context = deployment_context(
-        provider, profile="", namespace="", cluster_name=cluster_name, project_root=project_root
-    )
+    context = deployment_context(provider, profile="", cluster_name=cluster_name, project_root=project_root)
     root = context.paths.repo_root
     output_dir = (
         Path(output)
@@ -791,23 +789,21 @@ def _run(
 
 
 def _session(cluster_name: str, kubeconfig_path: Path):  # noqa: ANN202
-    from olf.infra.e2e._runner import prepare_config
     from olf.infra.e2e._shell import E2EConfig
+    from olf.infra.stage_run import prepare_config
 
     @contextmanager
     def session(project_root: Path) -> Iterator[E2EConfig]:
         context = deployment_context(
             "local",
             profile="",
-            namespace="",
             cluster_name=cluster_name,
             kubeconfig_path=str(kubeconfig_path),
             project_root=str(project_root),
         )
         with applied_runtime_environment(context, env="local") as contract:
-            yield prepare_config(
+            cfg = prepare_config(
                 "local",
-                suite="smoke",
                 namespace=context.namespace,
                 shared_namespace=context.shared_namespace,
                 kube_context=contract.kube_context,
@@ -815,24 +811,22 @@ def _session(cluster_name: str, kubeconfig_path: Path):  # noqa: ANN202
                 distribution_root=context.paths.distribution_root,
                 environ=contract,
             )
+            yield E2EConfig(**vars(cfg), suite="smoke")
 
     return session
 
 
 def _cloud_session(provider: str, *, stage: str = ""):  # noqa: ANN202
     """A stage of a cloud deployment (the profile's first, by default), reached as `olf infra product run` does."""
-    from olf.infra.e2e._runner import configure_kubeconfig, prepare_config, prepare_kube_context
     from olf.infra.e2e._shell import E2EConfig
+    from olf.infra.stage_run import configure_kubeconfig, prepare_config, prepare_kube_context
 
     @contextmanager
     def session(project_root: Path) -> Iterator[E2EConfig]:
-        context = deployment_context(
-            provider, profile="", namespace="", cluster_name="", project_root=str(project_root), stage=stage
-        )
+        context = deployment_context(provider, profile="", cluster_name="", project_root=str(project_root), stage=stage)
         with applied_runtime_environment(context, env=provider) as contract:
             cfg = prepare_config(
                 provider,
-                suite=None,
                 namespace=context.namespace,
                 shared_namespace=context.shared_namespace,
                 kube_context=contract.kube_context,
@@ -841,7 +835,7 @@ def _cloud_session(provider: str, *, stage: str = ""):  # noqa: ANN202
                 environ=contract,
             )
             prepare_kube_context(cfg, configure_kubeconfig(cfg))
-            yield cfg
+            yield E2EConfig(**vars(cfg), suite="smoke")
 
     return session
 

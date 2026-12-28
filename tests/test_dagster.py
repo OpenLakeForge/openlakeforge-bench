@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from olf.infra import access
+from olf.infra import access, dagster_jobs
 
 import olf_bench._dagster as bench_dagster
 
@@ -21,10 +21,10 @@ def test_the_dagster_route_is_revivable(monkeypatch: pytest.MonkeyPatch) -> None
         seen.update(kwargs)
         yield access.Route("http://127.0.0.1:1")
 
-    monkeypatch.setattr(bench_dagster.access, "service_route", route)
-    monkeypatch.setattr(bench_dagster.k8s, "http_wait", lambda *a, **k: True)
-    monkeypatch.setattr(bench_dagster, "cfg_environ", lambda cfg: {})
-    monkeypatch.setattr(bench_dagster, "expected_repository_location_names", lambda cfg: [])
+    monkeypatch.setattr(dagster_jobs.access, "service_route", route)
+    monkeypatch.setattr(dagster_jobs.k8s, "http_wait", lambda *a, **k: True)
+    monkeypatch.setattr(dagster_jobs, "cfg_environ", lambda cfg: {})
+    monkeypatch.setattr(dagster_jobs, "expected_repository_location_names", lambda cfg: [])
     cfg = SimpleNamespace(
         dagster_local_port=13000,
         env="scaleway",
