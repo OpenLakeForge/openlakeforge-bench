@@ -58,7 +58,7 @@ follow_untyped_imports = true
 follow_imports = "silent"
 
 [[tool.mypy.overrides]]
-module = ["dagster.*", "dlt", "dlt.*", "floe_dagster.*", "lakehouse_code.*", "libs.*"]
+module = ["dagster.*", "duckdb", "dlt", "dlt.*", "floe_dagster.*", "lakehouse_code.*", "libs.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

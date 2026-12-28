@@ -453,6 +453,163 @@ def cloud_ladder_command(
     )
 
 
+_COMPUTE_HELP = "Compute engines to rebuild Gold on, in order: trino, polars, duckdb."
+_PODS_HELP = "DuckDB query pods to compare with Trino, each <memory>/<threads>/<spill>; empty skips the queries."
+_CREDENTIALS_HELP = "How those pods read the tables: vended (Polaris vends each one), keyed (the stage's storage key)."
+
+
+def _engine_options(compute: str, pods: str, credentials: str, users: str) -> dict:
+    from olf_bench._engines import ENGINES
+    from olf_bench._query_engines import DuckDbPod
+    from olf_bench._record import BenchError
+
+    chosen = compute.split()
+    if not chosen or len(set(chosen)) != len(chosen) or set(chosen) - set(ENGINES):
+        raise typer.Exit(code=fail(f"--compute-engines takes each of {', '.join(ENGINES)} at most once."))
+    counts = [int(value) for value in users.split() if value.isdigit() and int(value) > 0]
+    if not counts or len(counts) != len(users.split()):
+        raise typer.Exit(code=fail("--users must be positive numbers."))
+    try:
+        sizes = [DuckDbPod.parse(size, mode) for size in pods.split() for mode in credentials.split()]
+    except BenchError as exc:
+        raise typer.Exit(code=fail(str(exc))) from exc
+    return {"compute_engines": chosen, "pods": sizes, "users": counts}
+
+
+@app.command("engines")
+def engines_command(
+    data: Path = typer.Option(..., "--data", help="The Parquet file from scripts/prepare_taxi_parquet.py."),  # noqa: B008
+    label: str = typer.Option("", "--label", help="Names the result and project; defaults to the file's size in GB."),
+    compute_engines: str = typer.Option("trino polars duckdb", "--compute-engines", help=_COMPUTE_HELP),
+    repeats: int = typer.Option(3, "--repeats", min=1, help="Gold builds on each compute engine."),
+    query_pods: str = typer.Option("2Gi/2/1Gi", "--query-pods", help=_PODS_HELP),
+    query_credentials: str = typer.Option("vended keyed", "--query-credentials", help=_CREDENTIALS_HELP),
+    users: str = typer.Option("1 3", "--users", help="Numbers of people asking the dashboard queries at once."),
+    rounds: int = typer.Option(5, "--rounds", min=2, help="Times each dashboard query is asked."),
+    query_timeout: float = typer.Option(300.0, "--query-timeout-seconds", help="Limit for one query."),
+    sample_interval: float = typer.Option(2.0, "--sample-interval", help="Seconds between memory and CPU samples."),
+    job_timeout_seconds: int = typer.Option(7200, "--job-timeout-seconds", help="Limit for one product job."),
+    output: str = typer.Option("", "--output", help=_OUTPUT_HELP),
+    project_root: str = typer.Option("", "--project-root", help="Project root; defaults to the current directory."),
+    cluster_name: str = typer.Option("openlakeforge-local", "--cluster-name", help="Local kind cluster name."),
+) -> None:
+    """Scenarios I and J on kind: Gold on each compute engine, then the same queries on Trino and DuckDB."""
+    import json
+
+    import olf_bench as bench
+
+    manifest_path = data.with_suffix(".json")
+    if not data.is_file() or not manifest_path.is_file():
+        raise typer.Exit(code=fail(f"need {data} and {manifest_path}; scripts/prepare_taxi_parquet.py writes them."))
+    facts = json.loads(manifest_path.read_text(encoding="utf-8"))
+    name = label or f"{facts['file_bytes'] / 1e9:.1f}gb"
+    options = _engine_options(compute_engines, query_pods, query_credentials, users)
+    _run(
+        f"engines-{name}",
+        project_root,
+        cluster_name,
+        output,
+        lambda record, target, session: bench.engines(
+            record,
+            target,
+            session=session,
+            data=data.resolve(),
+            manifest=facts,
+            label=name,
+            repeats=repeats,
+            rounds=rounds,
+            query_timeout=query_timeout,
+            sample_interval=sample_interval,
+            **options,
+        ),
+        job_timeout_seconds=job_timeout_seconds,
+        file_bytes=facts["file_bytes"],
+        rows=facts["aggregates"]["rows"],
+        repeats=repeats,
+        rounds=rounds,
+        query_pods=[vars(pod) for pod in options["pods"]],
+    )
+
+
+@app.command("cloud-engines")
+def cloud_engines_command(
+    provider: str = typer.Option(..., "--provider", help="The deployed stage's cloud: scaleway or ovhcloud."),
+    steps: str = typer.Option("40 200", "--steps", help="File counts to load, ascending; the files are the seed's."),
+    repeats: str = typer.Option("3", "--repeats", help="Gold builds on each engine: one number, or one per step."),
+    seed: Path = typer.Option(..., "--seed", help="The seed file from prepare_taxi_parquet.py."),  # noqa: B008
+    bucket: str = typer.Option(..., "--bucket", help="The stage's Bronze bucket."),
+    endpoint_url: str = typer.Option(..., "--endpoint-url", help="The provider's S3 endpoint for that bucket."),
+    region: str = typer.Option(..., "--region", help="The bucket's region."),
+    query_image: str = typer.Option(
+        "", "--query-image", help="OpenLakeForge's duckdb-query image, where the cluster can pull it."
+    ),
+    compute_engines: str = typer.Option("trino polars duckdb", "--compute-engines", help=_COMPUTE_HELP),
+    query_pods: str = typer.Option("2Gi/2/1Gi 16Gi/4/20Gi", "--query-pods", help=_PODS_HELP),
+    users: str = typer.Option("1 3", "--users", help="Numbers of people asking the dashboard queries at once."),
+    rounds: int = typer.Option(5, "--rounds", min=2, help="Times each dashboard query is asked."),
+    query_timeout: float = typer.Option(600.0, "--query-timeout-seconds", help="Limit for one query."),
+    idle_seconds: int = typer.Option(120, "--idle-seconds", min=0, help="Idle time first, for the hourly rate."),
+    sample_interval: float = typer.Option(5.0, "--sample-interval", help="Seconds between memory and CPU samples."),
+    job_timeout_seconds: int = typer.Option(86400, "--job-timeout-seconds", help="Limit for one product job."),
+    output: str = typer.Option("", "--output", help=_OUTPUT_HELP),
+    project_root: str = typer.Option(
+        "", "--project-root", help="The project `cloud-cost-project --daily` wrote, deployed; defaults to this one."
+    ),
+) -> None:
+    """Scenarios I and J on a throwaway cloud stage with public data: the query pods hold the stage's storage key."""
+    import json
+
+    import olf_bench as bench
+    from olf_bench._cost import catalog_for
+
+    if provider not in ("scaleway", "ovhcloud"):
+        raise typer.Exit(code=fail("--provider must be scaleway or ovhcloud."))
+    counts = [int(value) for value in steps.split()]
+    builds = [int(value) for value in repeats.split()]
+    if not counts or counts[0] < 1 or counts != sorted(set(counts)):
+        raise typer.Exit(code=fail("--steps must be file counts, ascending, each once."))
+    if len(builds) not in (1, len(counts)) or min(builds) < 1:
+        raise typer.Exit(code=fail("--repeats must be one number, or one per step."))
+    if query_pods.split() and not query_image:
+        raise typer.Exit(code=fail("--query-image is needed for the queries; --query-pods '' skips them."))
+    root = Path(project_root or ".").resolve()
+    expected_path = root / "expected.json"
+    if not expected_path.is_file():
+        raise typer.Exit(code=fail(f"{expected_path} is missing; write the project with cloud-cost-project --daily."))
+    entities = [name.split(".", 1)[1] for name in json.loads(expected_path.read_text(encoding="utf-8"))["silver"]]
+    options = _engine_options(compute_engines, query_pods, "keyed", users)
+    # Taken now: the stage session changes the environment, and the staging script needs the operator's S3 keys.
+    environ = dict(os.environ)
+    _run(
+        f"cloud-engines-{provider}",
+        str(root),
+        "",
+        output,
+        lambda record, target, session: bench.cloud_engines(
+            record,
+            target,
+            session=session,
+            provider=provider,
+            steps=dict(zip(counts, builds * (len(counts) if len(builds) == 1 else 1), strict=True)),
+            entities=entities,
+            stage=_stager(seed, len(entities), bucket, endpoint_url, region, environ, target.output_dir),
+            catalog=catalog_for(provider),
+            query_image=query_image,
+            rounds=rounds,
+            query_timeout=query_timeout,
+            idle_seconds=idle_seconds,
+            sample_interval=sample_interval,
+            **options,
+        ),
+        provider=provider,
+        job_timeout_seconds=job_timeout_seconds,
+        steps=counts,
+        repeats=builds,
+        rounds=rounds,
+        query_pods=[vars(pod) for pod in options["pods"]],
+    )
+
+
 @app.command("cloud-day")
 def cloud_day_command(
     provider: str = typer.Option(..., "--provider", help="The deployment's cloud: scaleway or ovhcloud."),

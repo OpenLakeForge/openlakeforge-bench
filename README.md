@@ -21,6 +21,8 @@ carry.
 | `cloud-cost --provider P` | F: cloud cost | One priced hour of a Scaleway or OVHcloud stage with one ETL of about 1 TB of Parquet inside it: the hourly rate idle, the hour's cost, and the ETL's cost in total, above idle and per TB, at list prices from `prices/<provider>.yaml`, with per-layer times and the same Silver and Gold checks as E |
 | `cloud-ladder --provider P` | G: how far it scales | Scenario F's ETL on one deployed stage at growing corpus sizes (40 GB, 200 GB, 1 TB, 2 TB, 4 TB, 8 TB by default) until a step fails: per size the ETL time, TB per hour, cost and per-TB cost, the Silver and Gold checks, and the ceiling, measured (the failed step and its cause) or predicted (the next step extrapolated past `--max-step-hours`) |
 | `cloud-day --provider P` | H: a production day | A DEV and a PROD stage for 24 hours: the night's incremental delivery loaded by the PROD schedule, ten dashboard queries every 5 minutes from 7:00 to 17:00, DEV full refreshes, a promotion; the day's cost, BI latencies, and the month extrapolated with storage growth and snapshot retention |
+| `engines --data F` | I and J: compute and query engines, on kind | Gold alone rebuilt on Trino, Polars and DuckDB over the same Silver, then the same queries on Trino and on DuckDB query pods |
+| `cloud-engines --provider P` | I and J on a cloud stage | The same at growing corpus sizes on Scaleway or OVHcloud, with each build's cost |
 
 Every product run also records `silver_breakdown`: for each Floe Kubernetes Job
 of the run (read from the Kubernetes API right after the run, before the 3600 s
@@ -419,12 +421,57 @@ PYTHONPATH=~/src/openlakeforge-bench uv run --project tools/olf --locked python 
   --endpoint-url https://s3.nl-ams.scw.cloud --region nl-ams
 ```
 
+## Scenarios I and J: compute and query engines
+
+**I, compute.** Silver takes most of an ETL's time and does not depend on `spec.compute.engine`, so it is loaded once
+per corpus size. Then, for each engine of `--compute-engines` (`trino polars duckdb`), the stage's artifacts are
+deployed with that engine and the Gold models alone are rebuilt `--repeats` times. The project is scenario H's Gold:
+one fact table over every Silver row and four marts built from it. Each build records its Gold time, the peak memory
+and CPU of where Gold computes (Trino's coordinator, or the dbt step's own pod), whether a container was OOM-killed
+and, on a cloud, the platform's list price while it ran. Its totals are checked against the corpus. An engine that
+fails is a result: its error is recorded and the next one runs.
+
+**J, queries.** Scenario H's ten dashboard queries, `--rounds` times each for every number of `--users`, then three
+scans of all of Silver, twice, by one person. Trino is the stage's coordinator. DuckDB is one pod per person of
+OpenLakeForge's own `duckdb-query` image, started by the harness, at each `--query-pods` size
+(`<memory>/<threads>/<spill>`; `2Gi/2/1Gi` is the platform's). Both are asked from the same container, so their
+latencies compare. A DuckDB latency includes attaching the catalog again, as the query gateway does for each query.
+The result keeps first and repeated latencies apart, and names the queries whose answer differs from Trino's.
+
+**Why the harness starts the pods.** The platform refuses `spec.query.engine: duckdb` on Scaleway and OVHcloud: it
+treats their stores as having no STS, so Polaris has no credential to vend to a person's pod
+(OpenLakeForge/openlakeforge#1630). There the pods run with `keyed` credentials, the stage's own storage key, which
+lets each pod read every table. That is acceptable only for a measurement: use a throwaway stage with public data. It
+measures the engine, not the query gateway, sign-in or per-person access. On kind both ways are measured.
+
+**Limits.** Trino's memory and CPU are its whole coordinator's, idle use included, while an in-pod engine's are its
+own pod's. Memory is sampled, so a shorter peak is missed. The queries read the Gold tables the last compute engine
+wrote. `start_seconds` runs from the pod's creation to its first answer, and the first pod's may include the image pull.
+
+```bash
+# On kind: the file, then both comparisons. This installs the platform on the kind cluster `--cluster-name` names.
+uv run --no-project scripts/prepare_taxi_parquet.py --size-gb 1 --output .tmp/taxi/trips.parquet
+PYTHONPATH=~/src/openlakeforge-bench uv run --project tools/olf --locked python -m olf_bench engines \
+  --data .tmp/taxi/trips.parquet
+
+# On a cloud: scenario F's steps 1 to 4, with a 1 GB seed, step 3 at --copies 40 and step 4 with --daily.
+# The S3 keys are for staging.
+AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... \
+PYTHONPATH=~/src/openlakeforge-bench uv run --project tools/olf --locked python -m olf_bench cloud-engines \
+  --provider scaleway --project-root ~/olf-engines-scw --seed .tmp/taxi/seed.parquet --steps "40 200" \
+  --query-image <registry>/duckdb-query:<tag> \
+  --bucket <bronze bucket> --endpoint-url https://s3.nl-ams.scw.cloud --region nl-ams
+```
+
+The project's `openlakeforge.yaml` is rewritten with each engine. Empty the bucket and destroy the stage afterwards,
+as in scenario F.
+
 ## Run on GitHub
 
 The [benchmark workflow](.github/workflows/benchmark.yml) runs scenarios A and
 B on one GitHub-hosted runner (4 vCPU, 16 GB, cgroup v2), the host the
-platform's local sizing is written for, and scenarios C, D and E on one
-runner each. Start it from the Actions tab, or:
+platform's local sizing is written for, and scenarios C, D, E, and I with J
+on one runner each. Start it from the Actions tab, or:
 
 ```bash
 gh workflow run benchmark.yml -R OpenLakeForge/openlakeforge-bench -f openlakeforge_ref=main -f etl_scales="100 10000"
@@ -443,6 +490,7 @@ gh workflow run benchmark.yml -R OpenLakeForge/openlakeforge-bench -f openlakefo
 | `many_tables_domains` | `4` | Domains, and product jobs, each scenario C count is spread over. Keep a domain's share at about 50 tables or fewer: every product's `mart_<product>_table_rows` reads all of its domain's tables in one query, and at 75 tables Trino refuses it (`QUERY_HAS_TOO_MANY_STAGES`, 152 stages against its default maximum of 150) |
 | `parquet_sizes` | empty | Sizes in GB of the Parquet file scenario E loads, run in order on one cluster, such as `"1 2.5"`; empty skips scenario E. Each size is built on the runner from the NYC taxi records |
 | `parquet_compression` | `snappy` | Compression of that file: `snappy`, `zstd`, `gzip` or `none` |
+| `engines_size` | empty | Size in GB of the Parquet file scenarios I and J compare the engines on, such as `1`; empty skips them |
 | `incremental_project` | empty | Project scenario D installs and loads, such as `OpenLakeForge/acme-lakehouse`; empty skips scenario D |
 | `incremental_project_ref` | `main` | Its branch, tag or commit |
 | `incremental_runs` | `5` | Scenario D's incremental runs of `rna_catalog` |

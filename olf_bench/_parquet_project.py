@@ -37,8 +37,11 @@ DAILY_CRON = "0 1 * * *"
 _CONTRACT_TYPES = {"int64": "integer", "double": "number", "timestamp[us]": "datetime", "string": "string"}
 
 
-def generate(output: Path, *, data: Path, manifest: dict) -> dict:
-    """Write the project to `output`, replacing it, and return what `expected.json` records."""
+def generate(output: Path, *, data: Path, manifest: dict, daily: bool = False) -> dict:
+    """Write the project to `output`, replacing it, and return what `expected.json` records.
+
+    `daily` gives it scenario H's models (see `generate_dropped`), as scenario I measures them on kind.
+    """
     if not data.is_file():
         raise ValueError(f"{data} is not a file")
     code = _write_project(
@@ -47,6 +50,7 @@ def generate(output: Path, *, data: Path, manifest: dict) -> dict:
         columns=manifest["columns"],
         profile=_PROFILE.replace("acme-many-tables", "acme-large-parquet"),
         loader=_LOADER,
+        daily=daily,
     )
     examples = code / "bronze" / SOURCE / "examples"
     examples.mkdir(parents=True, exist_ok=True)
@@ -169,6 +173,7 @@ def _write_project(
         "packages:\n  - local: \"{{ env_var('OPENLAKEFORGE_DBT_PACKAGES_DIR') }}/openlakeforge_dbt\"\n",
     )
     _write(gold / "macros" / "generate_schema_name.sql", _SCHEMA_NAME_MACRO)
+    _write(gold / "macros" / "materialization_table_duckdb.sql", _DUCKDB_TABLE_MACRO)
     _write(gold / "models" / "_sources" / f"{DOMAIN}.yml", _dbt_sources(entities))
     models = gold / "models" / PRODUCT
     if daily:
@@ -429,6 +434,13 @@ _SCHEMA_NAME_MACRO = """\
 {%- endmacro %}
 """
 
+# Gold's tables on `spec.compute.engine: duckdb`, taken only from the root project too. Other engines never call it.
+_DUCKDB_TABLE_MACRO = """\
+{% materialization table, adapter='duckdb' %}
+  {{ return(openlakeforge_dbt.materialization_table_duckdb()) }}
+{% endmaterialization %}
+"""
+
 
 def _dbt_sources(entities: Sequence[str]) -> str:
     lines = [
@@ -461,6 +473,8 @@ models:
 """
 
 
+# Counts are cast because the in-pod engines count in other types: DuckDB sums a bigint into a hugeint, which Iceberg
+# has no type for, and Polars counts in 32 bits. On Trino the cast changes nothing.
 def _trips(entities: Sequence[str]) -> str:
     """Every Silver trips table as one relation."""
     selects = [
@@ -473,7 +487,7 @@ def _trips(entities: Sequence[str]) -> str:
 def _mart_totals(entities: Sequence[str]) -> str:
     return f"""\
 select
-    count(*) as trips,
+    cast(count(*) as bigint) as trips,
     sum(total_amount) as total_amount_sum,
     sum(trip_distance) as trip_distance_sum
 from {_trips(entities)}
@@ -484,7 +498,7 @@ def _mart_by_payment(entities: Sequence[str]) -> str:
     return f"""\
 select
     coalesce(cast(payment_type as varchar), 'null') as payment_type,
-    count(*) as trips,
+    cast(count(*) as bigint) as trips,
     sum(total_amount) as total_amount_sum
 from {_trips(entities)}
 group by 1
@@ -513,7 +527,7 @@ select
     cast(pickup_at as date) as pickup_date,
     payment_type,
     pickup_location_id,
-    count(*) as trips,
+    cast(count(*) as bigint) as trips,
     sum(total_amount) as total_amount_sum,
     sum(trip_distance) as trip_distance_sum,
     sum(fare_amount) as fare_amount_sum,
@@ -528,7 +542,7 @@ _DAY_ZONE = "{{ ref('fct_trips_by_day_zone') }}"
 _DAILY_MARTS = {
     "mart_trip_totals": f"""\
 select
-    sum(trips) as trips,
+    cast(sum(trips) as bigint) as trips,
     sum(total_amount_sum) as total_amount_sum,
     sum(trip_distance_sum) as trip_distance_sum
 from {_DAY_ZONE}
@@ -536,7 +550,7 @@ from {_DAY_ZONE}
     "mart_trips_by_payment": f"""\
 select
     coalesce(cast(payment_type as varchar), 'null') as payment_type,
-    sum(trips) as trips,
+    cast(sum(trips) as bigint) as trips,
     sum(total_amount_sum) as total_amount_sum
 from {_DAY_ZONE}
 group by 1
@@ -544,7 +558,7 @@ group by 1
     "mart_trips_by_day": f"""\
 select
     pickup_date,
-    sum(trips) as trips,
+    cast(sum(trips) as bigint) as trips,
     sum(total_amount_sum) as total_amount_sum,
     sum(tip_amount_sum) as tip_amount_sum
 from {_DAY_ZONE}
@@ -553,7 +567,7 @@ group by 1
     "mart_trips_by_zone": f"""\
 select
     pickup_location_id,
-    sum(trips) as trips,
+    cast(sum(trips) as bigint) as trips,
     sum(fare_amount_sum) / nullif(sum(trips), 0) as mean_fare,
     sum(tip_amount_sum) / nullif(sum(fare_amount_sum), 0) as tip_rate
 from {_DAY_ZONE}
