@@ -107,14 +107,15 @@ class ContainerUsage:
             if not inside:
                 continue
             part = parts.setdefault(
-                target.part, {"containers": 0, "samples": 0, "memory_peak_bytes": 0, "cpu_seconds": 0.0}
+                target.part, {"containers": 0, "samples": 0, "memory_peak_bytes": 0, "cpu_seconds": None}
             )
             part["containers"] += 1
             part["samples"] += len(inside)
             part["memory_peak_bytes"] = max(part["memory_peak_bytes"], *(reading.memory_bytes for reading in inside))
             # From the first to the last sample, so it leaves out up to one interval at each end.
             used = (inside[-1].cpu_usec - inside[0].cpu_usec) / 1e6
-            part["cpu_seconds"] = round(part["cpu_seconds"] + max(used, 0.0), 3)
+            if len(inside) > 1:  # one sample says nothing about CPU: null, never zero
+                part["cpu_seconds"] = round((part["cpu_seconds"] or 0.0) + max(used, 0.0), 3)
         return parts
 
     def _failed(self, exc: BaseException) -> None:

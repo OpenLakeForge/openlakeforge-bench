@@ -126,6 +126,7 @@ def test_container_usage_keeps_the_highest_memory_and_adds_up_the_cpu_of_a_windo
 
     assert usage.window(0, 30) == {"dbt": {"containers": 2, "samples": 4, "memory_peak_bytes": 400, "cpu_seconds": 4.5}}
     assert usage.errors == 1
+    assert usage.window(80, 95)["dbt"]["cpu_seconds"] is None
 
 
 def test_job_pods_lists_the_running_ones_and_remembers_the_killed_ones() -> None:
@@ -270,7 +271,14 @@ def test_the_summary_shows_both_comparisons(tmp_path: Path) -> None:
     run = {"gold_seconds": 12.0, "memory_peak_bytes": 2**30, "cpu_seconds": 9.0, "cost": 0.01, "currency": "EUR"}
     failed = {"label": "1gb", "engine": "polars", "runs": [], "error": "OOMKilled"}
     record.fact("1gb_engines", {"rows": [{"label": "1gb", "engine": "trino", "runs": [run]}, failed]})
-    asked = {"label": "1gb", "engine": "duckdb-2gi-vended", "queries": "dashboard", "users": 3, "failures": 0}
+    asked = {
+        "label": "1gb",
+        "engine": "duckdb-2gi-vended",
+        "queries": "dashboard",
+        "users": 3,
+        "failures": 0,
+        "first": {"p50": 0.033},
+    }
     record.fact("1gb_queries", {"rows": [{**asked, "different_answers": ["totals"]}]})
     text = summarize([record.write(tmp_path / "result.json")])
 
@@ -278,6 +286,7 @@ def test_the_summary_shows_both_comparisons(tmp_path: Path) -> None:
     assert "OOMKilled" in text
     assert "| 1gb | duckdb-2gi-vended | dashboard | 3 |" in text
     assert "totals |" in text
+    assert "| 33 ms |" in text
 
 
 @pytest.mark.parametrize(

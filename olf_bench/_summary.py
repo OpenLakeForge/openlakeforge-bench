@@ -143,11 +143,16 @@ def _engines(document: Mapping[str, Any]) -> list[str]:
         note = row.get("error") or ", ".join(row.get("different_answers") or [])
         lines.append(
             f"| {row['label']} | {row['engine']} | {row.get('queries', '')} | {row.get('users', '')}"
-            f" | {_seconds(row.get('start_seconds'))} | {_seconds(first.get('p50'))} | {_seconds(repeat.get('p50'))}"
-            f" | {_seconds(repeat.get('p95'))} | {row.get('failures', '')} | {_gib(row.get('memory_peak_bytes'))}"
+            f" | {_seconds(row.get('start_seconds'))} | {_milliseconds(first.get('p50'))}"
+            f" | {_milliseconds(repeat.get('p50'))}"
+            f" | {_milliseconds(repeat.get('p95'))} | {row.get('failures', '')} | {_gib(row.get('memory_peak_bytes'))}"
             f" | {_seconds(row.get('cpu_seconds'))} | {_cell(str(note))} |"
         )
     return lines
+
+
+def _milliseconds(seconds: float | None) -> str:
+    return "" if seconds is None else f"{seconds * 1000:,.0f} ms"
 
 
 def _median(values: Iterable[float | None]) -> float | None:

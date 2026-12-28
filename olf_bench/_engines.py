@@ -167,7 +167,7 @@ def _build(
     # runs on Trino; in the dbt pod it is already counted.
     parts = detail["usage"]
     part = parts.get("trino" if engine == "trino" else "dbt", {})
-    cpu = [used["cpu_seconds"] for used in (part, parts.get("run", {})) if "cpu_seconds" in used]
+    cpu = [used["cpu_seconds"] for used in (part, parts.get("run", {})) if used.get("cpu_seconds") is not None]
     return {
         "run_seconds": detail.get("seconds"),
         "gold_seconds": detail.get("layers", {}).get("gold", {}).get("seconds"),
