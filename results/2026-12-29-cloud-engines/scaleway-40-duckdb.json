@@ -1,0 +1,983 @@
+{
+  "environment": {
+    "cluster_config_override": null,
+    "component_catalog_sha256": "e649dee91f1128c7df3d584a5f2f34e9c31ef74e5f2b1b0e63f4ed14c5b0fd04",
+    "docker_server_version": "29.10.0",
+    "git_commit": "32684745cf16170743946ea1179600e19d7aae9d",
+    "git_modified": [],
+    "host": {
+      "cgroup": "v2",
+      "cpus": 16,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2",
+      "machine": "x86_64",
+      "memory_bytes": 16393302016
+    },
+    "image_overrides": {},
+    "olf_version": "0.8.0",
+    "parameters": {
+      "cluster_name": "",
+      "preset": "slim",
+      "provider": "scaleway",
+      "query_pods": [
+        {
+          "credentials": "keyed",
+          "memory": "12Gi",
+          "threads": 4,
+          "tmp": "20Gi"
+        }
+      ],
+      "repeats": [
+        3
+      ],
+      "rounds": 5,
+      "steps": [
+        40
+      ]
+    }
+  },
+  "measurements": [
+    {
+      "detail": {
+        "currency": "EUR",
+        "provider": "scaleway",
+        "read_on": "2026-12-09",
+        "region": "nl-ams"
+      },
+      "error": null,
+      "name": "price_catalog",
+      "seconds": null,
+      "started_at": 1798486392.8064663,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "allocatable_cpu_cores": 23.4,
+        "cpu_cores": 0.401,
+        "load_balancers": 0,
+        "memory_bytes": 13133414400,
+        "node_disk_gb": {
+          "pro2-s": 432.533
+        },
+        "nodes": {
+          "pro2-s": 3
+        },
+        "volumes_gb": {
+          "sbs-default": 5.369
+        }
+      },
+      "error": null,
+      "name": "inventory_at_start",
+      "seconds": null,
+      "started_at": 1798486407.77931,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "seconds_requested": 15
+      },
+      "error": null,
+      "name": "idle",
+      "seconds": 15.002,
+      "started_at": 1798486407.7793586,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "by_item": {
+          "block_storage": 0.000235,
+          "control_plane": 0.0,
+          "load_balancers": 0.0,
+          "nodes": 0.002771,
+          "object_storage": 0.0
+        },
+        "cpu_utilisation_mean": 0.0171,
+        "currency": "EUR",
+        "mean_per_hour": 0.721329,
+        "peak_nodes": {
+          "pro2-s": 3
+        },
+        "samples": 1,
+        "seconds": 15.002,
+        "total": 0.003006,
+        "unpriced": []
+      },
+      "error": null,
+      "name": "hourly_idle",
+      "seconds": null,
+      "started_at": 1798486422.7813966,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "corpus_bytes": 42088614560,
+        "files": 40
+      },
+      "error": null,
+      "name": "files_40_stage",
+      "seconds": 1.263,
+      "started_at": 1798486422.7814305,
+      "status": "ok"
+    },
+    {
+      "detail": {},
+      "error": null,
+      "name": "files_40_deploy_trino",
+      "seconds": 49.568,
+      "started_at": 1798486424.0442514,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "end": 1798486597.358643,
+        "job": "trip_summary_pipeline",
+        "layers": {
+          "bronze": {
+            "end": 1798486490.082369,
+            "seconds": 1.141,
+            "start": 1798486488.941172,
+            "steps": 1
+          },
+          "gold": {
+            "end": 1798486596.2624884,
+            "seconds": 95.376,
+            "start": 1798486500.8862495,
+            "steps": 1
+          },
+          "silver": {
+            "end": 1798486500.2586174,
+            "seconds": 9.91,
+            "start": 1798486490.3490462,
+            "steps": 1
+          }
+        },
+        "product": "trip_summary",
+        "run_id": "4f82e347-fcd0-44a1-8f90-d97bf6d74376",
+        "seconds": 108.878,
+        "start": 1798486488.480212,
+        "status": "SUCCESS",
+        "steps": [
+          {
+            "end": 1798486490.082369,
+            "layer": "bronze",
+            "seconds": 1.141,
+            "start": 1798486488.941172,
+            "status": "SUCCESS",
+            "step": "taxi_bronze_resources"
+          },
+          {
+            "end": 1798486500.2586174,
+            "layer": "silver",
+            "seconds": 9.91,
+            "start": 1798486490.3490462,
+            "status": "SUCCESS",
+            "step": "floe_openlakeforge__mobility__default_5502bd3e"
+          },
+          {
+            "end": 1798486596.2624884,
+            "layer": "gold",
+            "seconds": 95.376,
+            "start": 1798486500.8862495,
+            "status": "SUCCESS",
+            "step": "trip_summary_dbt_gold_assets"
+          }
+        ]
+      },
+      "error": null,
+      "name": "files_40_load",
+      "seconds": 124.178,
+      "started_at": 1798486476.3924165,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "gold": {
+          "mart_trip_totals": {
+            "total_amount_sum": 59788355471.18797,
+            "trip_distance_sum": 10187681386.39992,
+            "trips": 2153698280
+          },
+          "mart_trips_by_payment": {
+            "rows": 6
+          },
+          "worst_relative_difference": 1.074701604972318e-12
+        },
+        "silver": {
+          "mobility_silver.trips_00": {
+            "count_seconds": 2.422,
+            "data_file_bytes": 8920212243,
+            "data_files": 539,
+            "rows": 538424570,
+            "snapshots": 1
+          },
+          "mobility_silver.trips_01": {
+            "count_seconds": 2.186,
+            "data_file_bytes": 8920212243,
+            "data_files": 539,
+            "rows": 538424570,
+            "snapshots": 1
+          },
+          "mobility_silver.trips_02": {
+            "count_seconds": 2.139,
+            "data_file_bytes": 8920212243,
+            "data_files": 539,
+            "rows": 538424570,
+            "snapshots": 1
+          },
+          "mobility_silver.trips_03": {
+            "count_seconds": 2.229,
+            "data_file_bytes": 8920212243,
+            "data_files": 539,
+            "rows": 538424570,
+            "snapshots": 1
+          }
+        }
+      },
+      "error": null,
+      "name": "files_40_tables",
+      "seconds": 30.843,
+      "started_at": 1798486600.570951,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "engine": "duckdb"
+      },
+      "error": null,
+      "name": "files_40_duckdb_deploy",
+      "seconds": 48.067,
+      "started_at": 1798486631.414078,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "cost": {
+          "by_item": {
+            "block_storage": 0.002041,
+            "control_plane": 0.0,
+            "load_balancers": 0.0,
+            "nodes": 0.024029,
+            "object_storage": 0.0
+          },
+          "cpu_utilisation_mean": 0.1365,
+          "currency": "EUR",
+          "mean_per_hour": 0.727067,
+          "peak_nodes": {
+            "pro2-s": 3
+          },
+          "samples": 9,
+          "seconds": 129.082,
+          "total": 0.02607,
+          "unpriced": []
+        },
+        "end": 1798486821.383568,
+        "engine": "duckdb",
+        "job": "trip_summary_pipeline",
+        "layers": {
+          "gold": {
+            "end": 1798486819.8304126,
+            "seconds": 120.071,
+            "start": 1798486699.759867,
+            "steps": 1
+          }
+        },
+        "oom_killed": [],
+        "product": "trip_summary",
+        "run_id": "0722442d-d968-4112-8330-044a9bc98dfb",
+        "seconds": 129.082,
+        "start": 1798486692.301322,
+        "status": "SUCCESS",
+        "steps": [
+          {
+            "end": 1798486819.8304126,
+            "layer": "gold",
+            "seconds": 120.071,
+            "start": 1798486699.759867,
+            "status": "SUCCESS",
+            "step": "trip_summary_dbt_gold_assets"
+          }
+        ],
+        "usage": {
+          "dbt": {
+            "containers": 1,
+            "cpu_seconds": 336.408,
+            "memory_peak_bytes": 1961730048,
+            "samples": 24
+          },
+          "run": {
+            "containers": 1,
+            "cpu_seconds": 5.527,
+            "memory_peak_bytes": 258248704,
+            "samples": 26
+          },
+          "trino": {
+            "containers": 1,
+            "cpu_seconds": 4.61,
+            "memory_peak_bytes": 9449684992,
+            "samples": 29
+          }
+        },
+        "usage_errors": {
+          "count": 3,
+          "last": "~/.olf-scw-engines/home/toolchains/0.8.0/linux-amd64/bin/kubectl-298e19e9c6c17199011404278f0ff8168a7eca4217edad9097af577023a5620f --context <context> exec -n olf-dev dagster-step-74bb4c8da4e77700f6f45f3eeae95f76-rbrsh -- sh -c cd /sys/fs/cgroup; read M < memory.current; while read K V; do [ \"$K\" = inactive_file ] && I=$V; done < memory.stat; while read K V; do [ \"$K\" = usage_usec ] && C=$V; done < cpu.stat; echo \"$M $I $C\" failed: error: ca"
+        }
+      },
+      "error": null,
+      "name": "files_40_duckdb_1",
+      "seconds": 144.05,
+      "started_at": 1798486682.3000846,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "gold": {
+          "mart_trip_totals": {
+            "total_amount_sum": 59788355471.18133,
+            "trip_distance_sum": 10187681386.399914,
+            "trips": 2153698280
+          },
+          "mart_trips_by_payment": {
+            "rows": 6
+          },
+          "worst_relative_difference": 1.1549103431488392e-12
+        },
+        "silver": {
+          "mobility_silver.trips_00": {
+            "count_seconds": 2.17,
+            "data_file_bytes": 8920212243,
+            "data_files": 539,
+            "rows": 538424570,
+            "snapshots": 1
+          },
+          "mobility_silver.trips_01": {
+            "count_seconds": 2.195,
+            "data_file_bytes": 8920212243,
+            "data_files": 539,
+            "rows": 538424570,
+            "snapshots": 1
+          },
+          "mobility_silver.trips_02": {
+            "count_seconds": 2.255,
+            "data_file_bytes": 8920212243,
+            "data_files": 539,
+            "rows": 538424570,
+            "snapshots": 1
+          },
+          "mobility_silver.trips_03": {
+            "count_seconds": 2.161,
+            "data_file_bytes": 8920212243,
+            "data_files": 539,
+            "rows": 538424570,
+            "snapshots": 1
+          }
+        }
+      },
+      "error": null,
+      "name": "files_40_duckdb_1_tables",
+      "seconds": 30.844,
+      "started_at": 1798486826.350702,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "cost": {
+          "by_item": {
+            "block_storage": 0.002075,
+            "control_plane": 0.0,
+            "load_balancers": 0.0,
+            "nodes": 0.024431,
+            "object_storage": 0.0
+          },
+          "cpu_utilisation_mean": 0.1424,
+          "currency": "EUR",
+          "mean_per_hour": 0.727067,
+          "peak_nodes": {
+            "pro2-s": 3
+          },
+          "samples": 9,
+          "seconds": 131.243,
+          "total": 0.026506,
+          "unpriced": []
+        },
+        "end": 1798486996.332908,
+        "engine": "duckdb",
+        "job": "trip_summary_pipeline",
+        "layers": {
+          "gold": {
+            "end": 1798486994.8650885,
+            "seconds": 122.703,
+            "start": 1798486872.1624765,
+            "steps": 1
+          }
+        },
+        "oom_killed": [],
+        "product": "trip_summary",
+        "run_id": "50f6383e-f9de-4173-905a-d0a2a42cb6b0",
+        "seconds": 131.243,
+        "start": 1798486865.090053,
+        "status": "SUCCESS",
+        "steps": [
+          {
+            "end": 1798486994.8650885,
+            "layer": "gold",
+            "seconds": 122.703,
+            "start": 1798486872.1624765,
+            "status": "SUCCESS",
+            "step": "trip_summary_dbt_gold_assets"
+          }
+        ],
+        "usage": {
+          "dbt": {
+            "containers": 1,
+            "cpu_seconds": 124.428,
+            "memory_peak_bytes": 1390030848,
+            "samples": 13
+          },
+          "run": {
+            "containers": 1,
+            "cpu_seconds": 2.671,
+            "memory_peak_bytes": 258916352,
+            "samples": 14
+          },
+          "trino": {
+            "containers": 1,
+            "cpu_seconds": 2.007,
+            "memory_peak_bytes": 9451147264,
+            "samples": 15
+          }
+        },
+        "usage_errors": {
+          "count": 1,
+          "last": "~/.olf-scw-engines/home/toolchains/0.8.0/linux-amd64/bin/kubectl-298e19e9c6c17199011404278f0ff8168a7eca4217edad9097af577023a5620f --context <context> exec -n olf-system deploy/trino-coordinator -- sh -c cd /sys/fs/cgroup; read M < memory.current; while read K V; do [ \"$K\" = inactive_file ] && I=$V; done < memory.stat; while read K V; do [ \"$K\" = usage_usec ] && C=$V; done < cpu.stat; echo \"$M $I $C\" failed: error: dial tcp <ip>"
+        }
+      },
+      "error": null,
+      "name": "files_40_duckdb_2",
+      "seconds": 195.46,
+      "started_at": 1798486857.1944993,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "gold": {
+          "mart_trip_totals": {
+            "total_amount_sum": 59788355471.18123,
+            "trip_distance_sum": 10187681386.399796,
+            "trips": 2153698280
+          },
+          "mart_trips_by_payment": {
+            "rows": 6
+          },
+          "worst_relative_difference": 1.1560243534012908e-12
+        },
+        "silver": {
+          "mobility_silver.trips_00": {
+            "count_seconds": 2.562,
+            "data_file_bytes": 8920212243,
+            "data_files": 539,
+            "rows": 538424570,
+            "snapshots": 1
+          },
+          "mobility_silver.trips_01": {
+            "count_seconds": 2.22,
+            "data_file_bytes": 8920212243,
+            "data_files": 539,
+            "rows": 538424570,
+            "snapshots": 1
+          },
+          "mobility_silver.trips_02": {
+            "count_seconds": 2.29,
+            "data_file_bytes": 8920212243,
+            "data_files": 539,
+            "rows": 538424570,
+            "snapshots": 1
+          },
+          "mobility_silver.trips_03": {
+            "count_seconds": 2.225,
+            "data_file_bytes": 8920212243,
+            "data_files": 539,
+            "rows": 538424570,
+            "snapshots": 1
+          }
+        }
+      },
+      "error": null,
+      "name": "files_40_duckdb_2_tables",
+      "seconds": 31.549,
+      "started_at": 1798487052.6551688,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "cost": {
+          "by_item": {
+            "block_storage": 0.002074,
+            "control_plane": 0.0,
+            "load_balancers": 0.0,
+            "nodes": 0.024418,
+            "object_storage": 0.0
+          },
+          "cpu_utilisation_mean": 0.143,
+          "currency": "EUR",
+          "mean_per_hour": 0.727067,
+          "peak_nodes": {
+            "pro2-s": 3
+          },
+          "samples": 9,
+          "seconds": 131.174,
+          "total": 0.026492,
+          "unpriced": []
+        },
+        "end": 1798487226.115749,
+        "engine": "duckdb",
+        "job": "trip_summary_pipeline",
+        "layers": {
+          "gold": {
+            "end": 1798487224.5295904,
+            "seconds": 122.748,
+            "start": 1798487101.781537,
+            "steps": 1
+          }
+        },
+        "oom_killed": [],
+        "product": "trip_summary",
+        "run_id": "b6d24ac1-cc87-467a-8c73-c41cd0f3a284",
+        "seconds": 131.174,
+        "start": 1798487094.941952,
+        "status": "SUCCESS",
+        "steps": [
+          {
+            "end": 1798487224.5295904,
+            "layer": "gold",
+            "seconds": 122.748,
+            "start": 1798487101.781537,
+            "status": "SUCCESS",
+            "step": "trip_summary_dbt_gold_assets"
+          }
+        ],
+        "usage": {
+          "dbt": {
+            "containers": 1,
+            "cpu_seconds": 23.424,
+            "memory_peak_bytes": 882724864,
+            "samples": 5
+          },
+          "run": {
+            "containers": 1,
+            "cpu_seconds": 2.322,
+            "memory_peak_bytes": 258146304,
+            "samples": 7
+          },
+          "trino": {
+            "containers": 1,
+            "cpu_seconds": 1.128,
+            "memory_peak_bytes": 9451077632,
+            "samples": 9
+          }
+        },
+        "usage_errors": {
+          "count": 1,
+          "last": "~/.olf-scw-engines/home/toolchains/0.8.0/linux-amd64/bin/kubectl-298e19e9c6c17199011404278f0ff8168a7eca4217edad9097af577023a5620f --context <context> exec -n olf-system deploy/trino-coordinator -- sh -c cd /sys/fs/cgroup; read M < memory.current; while read K V; do [ \"$K\" = inactive_file ] && I=$V; done < memory.stat; while read K V; do [ \"$K\" = usage_usec ] && C=$V; done < cpu.stat; echo \"$M $I $C\" failed: error: dial tcp <ip>"
+        }
+      },
+      "error": null,
+      "name": "files_40_duckdb_3",
+      "seconds": 167.106,
+      "started_at": 1798487084.2042918,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "gold": {
+          "mart_trip_totals": {
+            "total_amount_sum": 59788355471.18123,
+            "trip_distance_sum": 10187681386.39986,
+            "trips": 2153698280
+          },
+          "mart_trips_by_payment": {
+            "rows": 6
+          },
+          "worst_relative_difference": 1.1565017863666272e-12
+        },
+        "silver": {
+          "mobility_silver.trips_00": {
+            "count_seconds": 2.324,
+            "data_file_bytes": 8920212243,
+            "data_files": 539,
+            "rows": 538424570,
+            "snapshots": 1
+          },
+          "mobility_silver.trips_01": {
+            "count_seconds": 2.251,
+            "data_file_bytes": 8920212243,
+            "data_files": 539,
+            "rows": 538424570,
+            "snapshots": 1
+          },
+          "mobility_silver.trips_02": {
+            "count_seconds": 2.218,
+            "data_file_bytes": 8920212243,
+            "data_files": 539,
+            "rows": 538424570,
+            "snapshots": 1
+          },
+          "mobility_silver.trips_03": {
+            "count_seconds": 2.361,
+            "data_file_bytes": 8920212243,
+            "data_files": 539,
+            "rows": 538424570,
+            "snapshots": 1
+          }
+        }
+      },
+      "error": null,
+      "name": "files_40_duckdb_3_tables",
+      "seconds": 31.138,
+      "started_at": 1798487251.3108578,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "rows": [
+          {
+            "engine": "duckdb",
+            "label": "files_40",
+            "runs": [
+              {
+                "cost": 0.02607,
+                "cpu_seconds": 341.935,
+                "currency": "EUR",
+                "gold_seconds": 120.071,
+                "memory_peak_bytes": 1961730048,
+                "run_seconds": 129.082
+              },
+              {
+                "cost": 0.026506,
+                "cpu_seconds": 127.099,
+                "currency": "EUR",
+                "gold_seconds": 122.703,
+                "memory_peak_bytes": 1390030848,
+                "run_seconds": 131.243
+              },
+              {
+                "cost": 0.026492,
+                "cpu_seconds": 25.746,
+                "currency": "EUR",
+                "gold_seconds": 122.748,
+                "memory_peak_bytes": 882724864,
+                "run_seconds": 131.174
+              }
+            ]
+          }
+        ]
+      },
+      "error": null,
+      "name": "files_40_engines",
+      "seconds": null,
+      "started_at": 1798487282.4487123,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "engine": "trino",
+        "loads": {
+          "dashboard_1": {
+            "attach": {
+              "max": null,
+              "p50": null,
+              "p95": null
+            },
+            "different_answers": [],
+            "errors": {},
+            "failures": 0,
+            "first": {
+              "max": 0.383,
+              "p50": 0.08,
+              "p95": 0.383
+            },
+            "per_query": {
+              "by_month": {
+                "first": 0.082,
+                "repeat": 0.072
+              },
+              "by_payment": {
+                "first": 0.056,
+                "repeat": 0.059
+              },
+              "day_of_week": {
+                "first": 0.064,
+                "repeat": 0.063
+              },
+              "last_30_days": {
+                "first": 0.383,
+                "repeat": 0.107
+              },
+              "one_zone": {
+                "first": 0.081,
+                "repeat": 0.085
+              },
+              "payment_mix": {
+                "first": 0.202,
+                "repeat": 0.094
+              },
+              "revenue_per_trip": {
+                "first": 0.096,
+                "repeat": 0.102
+              },
+              "tip_rate": {
+                "first": 0.064,
+                "repeat": 0.066
+              },
+              "top_zones": {
+                "first": 0.078,
+                "repeat": 0.054
+              },
+              "totals": {
+                "first": 0.054,
+                "repeat": 0.053
+              }
+            },
+            "queries": 50,
+            "repeat": {
+              "max": 0.115,
+              "p50": 0.07,
+              "p95": 0.109
+            },
+            "usage": {
+              "trino": {
+                "containers": 1,
+                "cpu_seconds": 3.4,
+                "memory_peak_bytes": 9457885184,
+                "samples": 2
+              }
+            },
+            "wall_seconds": 5.043
+          },
+          "dashboard_3": {
+            "attach": {
+              "max": null,
+              "p50": null,
+              "p95": null
+            },
+            "different_answers": [],
+            "errors": {},
+            "failures": 0,
+            "first": {
+              "max": 0.163,
+              "p50": 0.081,
+              "p95": 0.146
+            },
+            "per_query": {
+              "by_month": {
+                "first": 0.085,
+                "repeat": 0.08
+              },
+              "by_payment": {
+                "first": 0.065,
+                "repeat": 0.065
+              },
+              "day_of_week": {
+                "first": 0.069,
+                "repeat": 0.072
+              },
+              "last_30_days": {
+                "first": 0.146,
+                "repeat": 0.115
+              },
+              "one_zone": {
+                "first": 0.087,
+                "repeat": 0.083
+              },
+              "payment_mix": {
+                "first": 0.103,
+                "repeat": 0.099
+              },
+              "revenue_per_trip": {
+                "first": 0.123,
+                "repeat": 0.103
+              },
+              "tip_rate": {
+                "first": 0.063,
+                "repeat": 0.064
+              },
+              "top_zones": {
+                "first": 0.071,
+                "repeat": 0.066
+              },
+              "totals": {
+                "first": 0.058,
+                "repeat": 0.054
+              }
+            },
+            "queries": 150,
+            "repeat": {
+              "max": 0.17,
+              "p50": 0.076,
+              "p95": 0.119
+            },
+            "usage": {
+              "trino": {
+                "containers": 1,
+                "cpu_seconds": 9.943,
+                "memory_peak_bytes": 9509404672,
+                "samples": 2
+              }
+            },
+            "wall_seconds": 5.011
+          },
+          "silver_1": {
+            "attach": {
+              "max": null,
+              "p50": null,
+              "p95": null
+            },
+            "different_answers": [],
+            "errors": {},
+            "failures": 0,
+            "first": {
+              "max": 38.95,
+              "p50": 24.372,
+              "p95": 38.95
+            },
+            "per_query": {
+              "silver_by_hour": {
+                "first": 38.95,
+                "repeat": 39.922
+              },
+              "silver_top_routes": {
+                "first": 24.372,
+                "repeat": 25.514
+              },
+              "silver_totals": {
+                "first": 12.014,
+                "repeat": 11.907
+              }
+            },
+            "queries": 6,
+            "repeat": {
+              "max": 39.922,
+              "p50": 25.514,
+              "p95": 39.922
+            },
+            "usage": {
+              "trino": {
+                "containers": 1,
+                "cpu_seconds": 685.49,
+                "memory_peak_bytes": 9530548224,
+                "samples": 60
+              }
+            },
+            "wall_seconds": 153.5
+          }
+        },
+        "restarts": {},
+        "start_seconds": [
+          1.839,
+          1.771,
+          1.73
+        ],
+        "usage_errors": {
+          "count": 0,
+          "last": null
+        }
+      },
+      "error": null,
+      "name": "files_40_query_trino",
+      "seconds": 176.322,
+      "started_at": 1798487285.7711594,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "engine": "duckdb-12gi-keyed"
+      },
+      "error": "~/.olf-scw-engines/home/toolchains/0.8.0/linux-amd64/bin/kubectl-298e19e9c6c17199011404278f0ff8168a7eca4217edad9097af577023a5620f --context <context> wait -n olf-dev --for=condition=Ready pod/olf-bench-query-2 --timeout=600s failed: error: timed out waiting for the condition on pods/olf-bench-query-2",
+      "name": "files_40_query_duckdb-12gi-keyed",
+      "seconds": 616.78,
+      "started_at": 1798487462.0936599,
+      "status": "failed"
+    },
+    {
+      "detail": {
+        "rows": [
+          {
+            "cpu_seconds": 3.4,
+            "different_answers": [],
+            "engine": "trino",
+            "failures": 0,
+            "first": {
+              "max": 0.383,
+              "p50": 0.08,
+              "p95": 0.383
+            },
+            "label": "files_40",
+            "memory_peak_bytes": 9457885184,
+            "queries": "dashboard",
+            "repeat": {
+              "max": 0.115,
+              "p50": 0.07,
+              "p95": 0.109
+            },
+            "start_seconds": null,
+            "users": 1
+          },
+          {
+            "cpu_seconds": 9.943,
+            "different_answers": [],
+            "engine": "trino",
+            "failures": 0,
+            "first": {
+              "max": 0.163,
+              "p50": 0.081,
+              "p95": 0.146
+            },
+            "label": "files_40",
+            "memory_peak_bytes": 9509404672,
+            "queries": "dashboard",
+            "repeat": {
+              "max": 0.17,
+              "p50": 0.076,
+              "p95": 0.119
+            },
+            "start_seconds": null,
+            "users": 3
+          },
+          {
+            "cpu_seconds": 685.49,
+            "different_answers": [],
+            "engine": "trino",
+            "failures": 0,
+            "first": {
+              "max": 38.95,
+              "p50": 24.372,
+              "p95": 38.95
+            },
+            "label": "files_40",
+            "memory_peak_bytes": 9530548224,
+            "queries": "silver",
+            "repeat": {
+              "max": 39.922,
+              "p50": 25.514,
+              "p95": 39.922
+            },
+            "start_seconds": null,
+            "users": 1
+          },
+          {
+            "engine": "duckdb-12gi-keyed",
+            "error": "~/.olf-scw-engines/home/toolchains/0.8.0/linux-amd64/bin/kubectl-298e19e9c6c17199011404278f0ff8168a7eca4217edad9097af577023a5620f --context <context> wait -n olf-dev --for=condition=Ready pod/olf-bench-query-2 --timeout=600s failed: error: timed out waiting for the condition on pods/olf-bench-query-2",
+            "label": "files_40"
+          }
+        ]
+      },
+      "error": null,
+      "name": "files_40_queries",
+      "seconds": null,
+      "started_at": 1798488078.8737557,
+      "status": "ok"
+    }
+  ],
+  "scenario": "cloud-engines-scaleway",
+  "schema_version": 1,
+  "started_at": 1798486392.8011367,
+  "status": "failed"
+}

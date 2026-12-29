@@ -1,0 +1,293 @@
+{
+  "environment": {},
+  "measurements": [
+    {
+      "detail": {
+        "engine": "trino",
+        "loads": {
+          "dashboard_1": {
+            "attach": {
+              "max": null,
+              "p50": null,
+              "p95": null
+            },
+            "different_answers": [],
+            "errors": {},
+            "failures": 0,
+            "first": {
+              "max": 0.108,
+              "p50": 0.063,
+              "p95": 0.108
+            },
+            "per_query": {
+              "by_month": {
+                "first": 0.063,
+                "repeat": 0.062
+              },
+              "by_payment": {
+                "first": 0.044,
+                "repeat": 0.043
+              },
+              "day_of_week": {
+                "first": 0.053,
+                "repeat": 0.054
+              },
+              "last_30_days": {
+                "first": 0.108,
+                "repeat": 0.09
+              },
+              "one_zone": {
+                "first": 0.077,
+                "repeat": 0.084
+              },
+              "payment_mix": {
+                "first": 0.088,
+                "repeat": 0.089
+              },
+              "revenue_per_trip": {
+                "first": 0.09,
+                "repeat": 0.087
+              },
+              "tip_rate": {
+                "first": 0.063,
+                "repeat": 0.054
+              },
+              "top_zones": {
+                "first": 0.045,
+                "repeat": 0.048
+              },
+              "totals": {
+                "first": 0.043,
+                "repeat": 0.039
+              }
+            },
+            "queries": 50,
+            "repeat": {
+              "max": 0.095,
+              "p50": 0.057,
+              "p95": 0.094
+            },
+            "usage": {
+              "trino": {
+                "containers": 1,
+                "cpu_seconds": 6.13,
+                "memory_peak_bytes": 11399344128,
+                "samples": 2
+              }
+            },
+            "wall_seconds": 4.468
+          },
+          "dashboard_3": {
+            "attach": {
+              "max": null,
+              "p50": null,
+              "p95": null
+            },
+            "different_answers": [],
+            "errors": {},
+            "failures": 0,
+            "first": {
+              "max": 0.105,
+              "p50": 0.067,
+              "p95": 0.103
+            },
+            "per_query": {
+              "by_month": {
+                "first": 0.073,
+                "repeat": 0.078
+              },
+              "by_payment": {
+                "first": 0.044,
+                "repeat": 0.051
+              },
+              "day_of_week": {
+                "first": 0.064,
+                "repeat": 0.061
+              },
+              "last_30_days": {
+                "first": 0.103,
+                "repeat": 0.111
+              },
+              "one_zone": {
+                "first": 0.084,
+                "repeat": 0.08
+              },
+              "payment_mix": {
+                "first": 0.098,
+                "repeat": 0.089
+              },
+              "revenue_per_trip": {
+                "first": 0.088,
+                "repeat": 0.087
+              },
+              "tip_rate": {
+                "first": 0.06,
+                "repeat": 0.063
+              },
+              "top_zones": {
+                "first": 0.05,
+                "repeat": 0.05
+              },
+              "totals": {
+                "first": 0.05,
+                "repeat": 0.036
+              }
+            },
+            "queries": 150,
+            "repeat": {
+              "max": 0.119,
+              "p50": 0.069,
+              "p95": 0.112
+            },
+            "usage": {
+              "trino": {
+                "containers": 1,
+                "cpu_seconds": null,
+                "memory_peak_bytes": 11413610496,
+                "samples": 1
+              }
+            },
+            "wall_seconds": 4.822
+          },
+          "silver_1": {
+            "attach": {
+              "max": null,
+              "p50": null,
+              "p95": null
+            },
+            "different_answers": [],
+            "errors": {},
+            "failures": 0,
+            "first": {
+              "max": 193.033,
+              "p50": 116.046,
+              "p95": 193.033
+            },
+            "per_query": {
+              "silver_by_hour": {
+                "first": 193.033,
+                "repeat": 195.293
+              },
+              "silver_top_routes": {
+                "first": 116.046,
+                "repeat": 118.714
+              },
+              "silver_totals": {
+                "first": 58.298,
+                "repeat": 56.315
+              }
+            },
+            "queries": 6,
+            "repeat": {
+              "max": 195.293,
+              "p50": 118.714,
+              "p95": 195.293
+            },
+            "usage": {
+              "trino": {
+                "containers": 1,
+                "cpu_seconds": 3410.44,
+                "memory_peak_bytes": 11427282944,
+                "samples": 272
+              }
+            },
+            "wall_seconds": 738.751
+          }
+        },
+        "restarts": {},
+        "start_seconds": [
+          2.612,
+          2.774,
+          2.892
+        ],
+        "usage_errors": {
+          "count": 1,
+          "last": "Command '['~/.olf-scw-engines/home/toolchains/0.8.0/linux-amd64/bin/kubectl-298e19e9c6c17199011404278f0ff8168a7eca4217edad9097af577023a5620f', '--context', '<context>', 'exec', '-n', 'olf-system', 'deploy/trino-coordinator', '--', 'sh', '-c', 'cd /sys/fs/cgroup; read M < memory.current; while read K V; do [ \"$K\" = inactive_file ] && I=$V; done < memory.stat; while read K V; do [ \"$K\" = usage_usec ] && C=$V; done < cpu.stat; echo \"$M $I $C\"'"
+        }
+      },
+      "error": null,
+      "name": "files_200_query_trino",
+      "seconds": 764.673,
+      "started_at": 1798496623.746763,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "rows": [
+          {
+            "cpu_seconds": 6.13,
+            "different_answers": [],
+            "engine": "trino",
+            "failures": 0,
+            "first": {
+              "max": 0.108,
+              "p50": 0.063,
+              "p95": 0.108
+            },
+            "label": "files_200",
+            "memory_peak_bytes": 11399344128,
+            "queries": "dashboard",
+            "repeat": {
+              "max": 0.095,
+              "p50": 0.057,
+              "p95": 0.094
+            },
+            "start_seconds": null,
+            "users": 1
+          },
+          {
+            "cpu_seconds": null,
+            "different_answers": [],
+            "engine": "trino",
+            "failures": 0,
+            "first": {
+              "max": 0.105,
+              "p50": 0.067,
+              "p95": 0.103
+            },
+            "label": "files_200",
+            "memory_peak_bytes": 11413610496,
+            "queries": "dashboard",
+            "repeat": {
+              "max": 0.119,
+              "p50": 0.069,
+              "p95": 0.112
+            },
+            "start_seconds": null,
+            "users": 3
+          },
+          {
+            "cpu_seconds": 3410.44,
+            "different_answers": [],
+            "engine": "trino",
+            "failures": 0,
+            "first": {
+              "max": 193.033,
+              "p50": 116.046,
+              "p95": 193.033
+            },
+            "label": "files_200",
+            "memory_peak_bytes": 11427282944,
+            "queries": "silver",
+            "repeat": {
+              "max": 195.293,
+              "p50": 118.714,
+              "p95": 195.293
+            },
+            "start_seconds": null,
+            "users": 1
+          }
+        ]
+      },
+      "error": null,
+      "name": "files_200_queries",
+      "seconds": null,
+      "started_at": 1798497388.4197323,
+      "status": "ok"
+    }
+  ],
+  "scenario": "trino-queries-200",
+  "schema_version": 1,
+  "started_at": 1798496618.7731292,
+  "status": "ok"
+}
