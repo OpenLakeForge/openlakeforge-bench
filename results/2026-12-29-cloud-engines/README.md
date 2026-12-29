@@ -16,7 +16,7 @@ Scenarios I and J on one throwaway cloud stage per provider, at 40 GB (2,153,698
 | --- | --- |
 | Gold | **Trino and Polars are close.** Polars is 2–5% slower at 40 GB. At 200 GB it is 11% slower on Scaleway and 4% faster on OVHcloud. |
 | Gold | **DuckDB is slower, and much slower on OVHcloud:** 1.2–1.3× Trino's time on Scaleway, 2.4× at 40 GB and 3.0× at 200 GB on OVHcloud. |
-| Unexplained | **DuckDB mostly waits on OVHcloud.** Its CPU time is only 8–12% above Trino's there. Slow reads from object storage are the likely cause, but this run did not test it. |
+| Unexplained | **DuckDB uses little CPU for the time it takes on OVHcloud:** its CPU time is only 8–12% above Trino's there. It may be waiting on object storage, but this run measured no waiting and did not test it. |
 | Failure | **With its default settings, DuckDB ran out of memory at 40 GB** (24 GiB limit). Every DuckDB build below ran with its external file cache off, which OpenLakeForge does itself since [#2220](https://github.com/OpenLakeForge/openlakeforge/pull/2220). |
 | Dashboards | **Both query engines answer in about 0.2 s or less at the median.** DuckDB is a little faster than Trino on repeated queries, or level with it. |
 | Full scans | **No clear winner.** Trino is faster on Scaleway. DuckDB is faster on OVHcloud at 40 GB, and has no result there at 200 GB. |
@@ -53,8 +53,8 @@ DuckDB ran in one pod per person: 2 GiB with 2 threads (the platform's size) or 
 
 | Size | Cloud | People | Trino | DuckDB 2 GiB | DuckDB 12 GiB |
 | --- | --- | ---: | ---: | ---: | ---: |
-| 40 GB | Scaleway | 1 | 72 / 70 ms | 73 / 54 ms | not measured |
-| | | 3 | 81 / 78 ms | 65 / 49 ms | not measured |
+| 40 GB | Scaleway | 1 | 72 / 70 ms | 73 / 54 ms | failed |
+| | | 3 | 81 / 78 ms | 65 / 49 ms | failed |
 | 40 GB | OVHcloud | 1 | 140 / 94 ms | 108 / 66 ms | 132 / 72 ms |
 | | | 3 | 87 / 82 ms | 107 / 61 ms | not measured |
 | 200 GB | Scaleway | 1 | 63 / 57 ms | 62 / 49 ms | 113 / 57 ms |
@@ -66,7 +66,7 @@ DuckDB ran in one pod per person: 2 GiB with 2 threads (the platform's size) or 
 
 | Size | Cloud | Trino | DuckDB 2 GiB | DuckDB 12 GiB |
 | --- | --- | ---: | ---: | ---: |
-| 40 GB | Scaleway | 79 / 77 s | 89 / 89 s | not measured |
+| 40 GB | Scaleway | 79 / 77 s | 89 / 89 s | failed |
 | 40 GB | OVHcloud | 184 / 170 s | 174 / 160 s | 132 / 68 s |
 | 200 GB | Scaleway | 367 / 370 s | 462 / 514 s | 420 / 390 s |
 | 200 GB | OVHcloud | 1,005 / 947 s | failed | not measured |
@@ -79,6 +79,7 @@ The platform does not allow this DuckDB setup yet: it refuses the DuckDB query e
 
 - **One stage per cloud, two or three builds per engine.** Differences of a few percent, such as Polars against Trino on OVHcloud, may not repeat.
 - **The missing OVHcloud results come from the machine driving the test.** It went to sleep during DuckDB's 200 GB scans, which ended with a dropped connection to the cluster. The retry was stopped to cap the cost. The builds and Trino's queries had already finished.
+- **The 12 GiB DuckDB pods never all started on Scaleway at 40 GB.** The third pod was not ready after 10 minutes, so no query ran. An earlier try with 16 GiB pods failed the same way.
 - **Scaleway's results come from several sessions on the same stage.** At 40 GB, the DuckDB builds were rerun after the out-of-memory failure, and the queries were rerun after a certificate problem in the DuckDB pod. At 200 GB, Trino's queries were rerun after the connection to the cluster dropped, and so were not run right beside DuckDB's.
 - **One totals check did not complete:** the one after Trino's second 200 GB build on Scaleway, for the same connection reason.
 - **DuckDB's CPU time at 40 GB on Scaleway is from its first build.** The other two builds have too few samples.
