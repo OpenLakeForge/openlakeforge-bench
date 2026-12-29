@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import statistics
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
@@ -60,6 +61,7 @@ def _one(path: Path, document: Mapping[str, Any]) -> str:
             + _cost(document)
             + _ladder(document)
             + _day(document)
+            + _engines(document)
         )
         + "\n"
     )
@@ -102,6 +104,60 @@ def _ladder(document: Mapping[str, Any]) -> list[str]:
     else:
         lines += ["", "No ceiling: every step loaded."]
     return lines
+
+
+def _engines(document: Mapping[str, Any]) -> list[str]:
+    """Scenarios I and J: one row per compute engine and size, then one per query engine and load."""
+    facts = {str(item.get("name")): item.get("detail") or {} for item in document.get("measurements", [])}
+    gold = [row for name, fact in facts.items() if name.endswith("_engines") for row in fact.get("rows", [])]
+    asked = [row for name, fact in facts.items() if name.endswith("_queries") for row in fact.get("rows", [])]
+    lines: list[str] = []
+    if gold:
+        lines += [
+            "",
+            "| Size | Compute engine | Builds | Gold (median) | Fastest | Slowest | Peak memory | CPU"
+            " | Build cost | Error |",
+            "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
+        ]
+    for row in gold:
+        runs = row.get("runs", [])
+        times = [run["gold_seconds"] for run in runs if run.get("gold_seconds") is not None]
+        costs = [run["cost"] for run in runs if run.get("cost") is not None]
+        lines.append(
+            f"| {row['label']} | {row['engine']} | {len(runs)} | {_seconds(_median(times))}"
+            f" | {_seconds(min(times, default=None))} | {_seconds(max(times, default=None))}"
+            f" | {_gib(max((run.get('memory_peak_bytes') or 0 for run in runs), default=0) or None)}"
+            f" | {_seconds(_median(run.get('cpu_seconds') for run in runs))}"
+            f" | {_money(statistics.median(costs), runs[0].get('currency') or '') if costs else ''}"
+            f" | {_cell(str(row.get('error') or ''))} |"
+        )
+    if asked:
+        lines += [
+            "",
+            "| Size | Query engine | Queries | Users | Pod start | First p50 | Repeat p50 | Repeat p95 | Failed"
+            " | Peak memory | CPU | Different answers or error |",
+            "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
+        ]
+    for row in asked:
+        first, repeat = row.get("first") or {}, row.get("repeat") or {}
+        note = row.get("error") or ", ".join(row.get("different_answers") or [])
+        lines.append(
+            f"| {row['label']} | {row['engine']} | {row.get('queries', '')} | {row.get('users', '')}"
+            f" | {_seconds(row.get('start_seconds'))} | {_milliseconds(first.get('p50'))}"
+            f" | {_milliseconds(repeat.get('p50'))}"
+            f" | {_milliseconds(repeat.get('p95'))} | {row.get('failures', '')} | {_gib(row.get('memory_peak_bytes'))}"
+            f" | {_seconds(row.get('cpu_seconds'))} | {_cell(str(note))} |"
+        )
+    return lines
+
+
+def _milliseconds(seconds: float | None) -> str:
+    return "" if seconds is None else f"{seconds * 1000:,.0f} ms"
+
+
+def _median(values: Iterable[float | None]) -> float | None:
+    present = [value for value in values if value is not None]
+    return statistics.median(present) if present else None
 
 
 def _day(document: Mapping[str, Any]) -> list[str]:

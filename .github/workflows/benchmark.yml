@@ -61,6 +61,10 @@ on:
         options: [snappy, zstd, gzip, none]
         default: snappy
         required: false
+      engines_size:
+        description: Size in GB of the Parquet file scenarios I and J compare the compute and query engines on; empty skips them
+        default: ""
+        required: false
       # Empty by default: the workflow API replaces an empty input with its
       # default, so a default here could not be switched off from the API.
       incremental_project:
@@ -82,7 +86,7 @@ permissions:
 # One run at a time per engine, size and scale. GitHub keeps only one run waiting in a group and cancels
 # the rest, so a comparison of engines needs a group for each; every run has its own runner either way.
 concurrency:
-  group: benchmark-${{ inputs.compute_engine }}-${{ inputs.jobs_size }}-${{ inputs.etl_scales }}
+  group: benchmark-${{ inputs.compute_engine }}-${{ inputs.jobs_size }}-${{ inputs.etl_scales }}-${{ inputs.engines_size }}
   cancel-in-progress: false
 
 jobs:
@@ -492,6 +496,122 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: benchmark-parquet-${{ github.run_id }}
+          path: |
+            results
+            !results/**/*.parquet
+          if-no-files-found: warn
+          retention-days: 90
+
+  # Scenarios I and J: Gold on Trino, Polars and DuckDB over the same Silver, then the same queries on Trino and on
+  # DuckDB query pods. It is also the free rehearsal of the cloud comparison (cloud-engines).
+  engines:
+    name: Scenarios I and J with ${{ inputs.engines_size }} GB of Parquet
+    if: ${{ inputs.engines_size != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      RESULTS: ${{ github.workspace }}/results
+      PYTHONPATH: ${{ github.workspace }}/bench
+    defaults:
+      run:
+        working-directory: openlakeforge
+
+    steps:
+      - name: Checkout the harness
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          path: bench
+
+      - name: Checkout OpenLakeForge
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          repository: OpenLakeForge/openlakeforge
+          ref: ${{ inputs.openlakeforge_ref }}
+          path: openlakeforge
+
+      # A candidate fix measured on the same runner, without a branch in OpenLakeForge. The result's
+      # environment records the files this changes.
+      - name: Apply the OpenLakeForge patch
+        if: ${{ inputs.openlakeforge_patch != '' }}
+        env:
+          PATCH: ${{ inputs.openlakeforge_patch }}
+        run: |
+          [[ "$PATCH" =~ ^[A-Za-z0-9._-]+\.patch$ ]] || { echo "::error::not a patch file name: $PATCH"; exit 1; }
+          git apply --index "$GITHUB_WORKSPACE/bench/patches/$PATCH"
+          git diff --cached --stat
+
+      - name: Free disk space
+        working-directory: ${{ github.workspace }}
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          docker system prune -af
+          df -h /
+
+      - name: Setup Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@e58605a9b6da7c637471fab8847a5e5a6b8df081
+
+      - name: Cache OpenLakeForge toolchain
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.openlakeforge
+          key: olf-toolchain-${{ hashFiles('openlakeforge/release/component-catalog.yaml') }}
+
+      - name: Provision OpenLakeForge toolchain
+        run: uv run --project tools/olf --locked olf toolchain install
+
+      - name: Validate inputs
+        env:
+          ENGINES_SIZE: ${{ inputs.engines_size }}
+        run: |
+          [[ "$ENGINES_SIZE" =~ ^[0-9]+(\.[0-9]+)?$ ]] && [[ "$ENGINES_SIZE" != 0 ]] \
+            || { echo "::error::not a size in GB: $ENGINES_SIZE"; exit 1; }
+
+      - name: "Scenarios I and J: compute and query engines"
+        env:
+          ENGINES_SIZE: ${{ inputs.engines_size }}
+        run: |
+          data="$RUNNER_TEMP/taxi/trips.parquet"
+          uv run --no-project "$GITHUB_WORKSPACE/bench/scripts/prepare_taxi_parquet.py" \
+            --size-gb "$ENGINES_SIZE" --output "$data" --cache-dir "$RUNNER_TEMP/taxi-cache"
+          uv run --project tools/olf --locked python -m olf_bench engines \
+            --data "$data" --label "${ENGINES_SIZE}gb" --output "$RESULTS/engines-${ENGINES_SIZE}gb"
+
+      - name: Summarize
+        if: ${{ always() }}
+        run: |
+          set -o pipefail
+          shopt -s nullglob
+          files=("$RESULTS"/*/result.json)
+          if (( ${#files[@]} )); then
+            uv run --project tools/olf --locked python -m olf_bench summarize "${files[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No benchmark result was written." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # olf writes a local cluster's kubeconfig under the deployed project's
+      # .tmp/kubeconfigs/, which for scenarios C and D is not this checkout.
+      - name: Collect kind diagnostics
+        if: ${{ failure() }}
+        run: |
+          KUBECONFIG=$(find "$RESULTS" ./.tmp -path '*/.tmp/kubeconfigs/*.yaml' -print -quit 2>/dev/null || true)
+          export KUBECONFIG
+          echo "kubeconfig: ${KUBECONFIG:-none found}"
+          uv run --project tools/olf --locked olf infra diagnostics collect "$RESULTS/diagnostics"
+          # Trino, Polaris and SeaweedFS run in the shared namespace; a Gold or catalog
+          # failure is explained only by their logs.
+          uv run --project tools/olf --locked olf infra diagnostics collect "$RESULTS/diagnostics-olf-system" --namespace olf-system
+
+      - name: Upload results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: benchmark-engines-${{ github.run_id }}
           path: |
             results
             !results/**/*.parquet

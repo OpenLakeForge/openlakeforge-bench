@@ -106,9 +106,13 @@ def run_job(
     *,
     timeout_seconds: int,
     tags: Mapping[str, str] | None = None,
+    asset_selection: Sequence[Sequence[str]] | None = None,
 ) -> None:
-    """Launch `job`, wait for it, and fill `detail` with its run and step timings, even when it fails."""
-    run_id = client.launch(job, tags=tags)
+    """Launch `job`, wait for it, and fill `detail` with its run and step timings, even when it fails.
+
+    `asset_selection` runs only those assets of the job, each an asset key's path.
+    """
+    run_id = client.launch(job, tags=tags, asset_selection=asset_selection)
     detail.update(job=job, run_id=run_id, **({"tags": dict(tags)} if tags else {}))
     follow_run(client, job, run_id, detail, timeout_seconds=timeout_seconds)
 

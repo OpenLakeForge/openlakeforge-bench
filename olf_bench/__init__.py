@@ -12,6 +12,7 @@ from __future__ import annotations
 from olf_bench._cloud_cost import cloud_cost
 from olf_bench._cloud_day import cloud_day
 from olf_bench._cloud_ladder import cloud_ladder
+from olf_bench._engine_scenarios import cloud_engines, engines
 from olf_bench._incremental import incremental
 from olf_bench._many_tables_scenario import many_tables
 from olf_bench._parquet_scenario import parquet
@@ -24,8 +25,10 @@ __all__ = [
     "Target",
     "cloud_cost",
     "cloud_day",
+    "cloud_engines",
     "cloud_ladder",
     "deployed_sizing",
+    "engines",
     "environment",
     "etl",
     "footprint",

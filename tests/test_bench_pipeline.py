@@ -76,7 +76,7 @@ class _Client:
         self.pages = _EVENT_PAGES if pages is None else pages
         self.cursors: list[str | None] = []
 
-    def launch(self, job: str, *, tags: Mapping[str, str] | None = None) -> str:
+    def launch(self, job: str, *, tags: Mapping[str, str] | None = None, asset_selection: Any = None) -> str:
         return f"run-{job}"
 
     def poll(self, job: str, run_id: str, *, timeout_seconds: int) -> None:
