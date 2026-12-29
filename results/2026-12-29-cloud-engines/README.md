@@ -16,7 +16,7 @@ Scenarios I and J on one throwaway cloud stage per provider, at 40 GB (2,153,698
 | --- | --- |
 | Gold | **Trino and Polars are close.** Polars is 2–5% slower at 40 GB. At 200 GB it is 11% slower on Scaleway and 4% faster on OVHcloud. |
 | Gold | **DuckDB is slower, and much slower on OVHcloud:** 1.2–1.3× Trino's time on Scaleway, 2.4× at 40 GB and 3.0× at 200 GB on OVHcloud. |
-| Unexplained | **DuckDB uses little CPU for the time it takes on OVHcloud:** its CPU time is only 8–12% above Trino's there. It may be waiting on object storage, but this run measured no waiting and did not test it. |
+| Unexplained | **DuckDB uses little CPU for the time it takes on OVHcloud:** its CPU time is only 8–12% above Trino's there. It may be waiting on object storage, but this run did not measure or test that. |
 | Failure | **With its default settings, DuckDB ran out of memory at 40 GB** (24 GiB limit). Every DuckDB build below ran with its external file cache off, which OpenLakeForge does itself since [#2220](https://github.com/OpenLakeForge/openlakeforge/pull/2220). |
 | Dashboards | **Both query engines answer in about 0.2 s or less at the median.** DuckDB is a little faster than Trino on repeated queries, or level with it. |
 | Full scans | **No clear winner.** Trino is faster on Scaleway. DuckDB is faster on OVHcloud at 40 GB, and has no result there at 200 GB. |
