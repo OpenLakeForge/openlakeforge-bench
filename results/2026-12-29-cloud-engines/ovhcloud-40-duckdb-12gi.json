@@ -1,0 +1,145 @@
+{
+  "environment": {},
+  "measurements": [
+    {
+      "detail": {
+        "engine": "duckdb-12gi-keyed",
+        "loads": {
+          "dashboard_1": {
+            "attach": {
+              "max": 0.049,
+              "p50": 0.026,
+              "p95": 0.029
+            },
+            "different_answers": [],
+            "errors": {},
+            "failures": 0,
+            "first": {
+              "max": 0.422,
+              "p50": 0.132,
+              "p95": 0.422
+            },
+            "per_query": {
+              "by_month": {
+                "first": 0.072,
+                "repeat": 0.068
+              },
+              "by_payment": {
+                "first": 0.131,
+                "repeat": 0.063
+              },
+              "day_of_week": {
+                "first": 0.068,
+                "repeat": 0.068
+              },
+              "last_30_days": {
+                "first": 0.162,
+                "repeat": 0.066
+              },
+              "one_zone": {
+                "first": 0.106,
+                "repeat": 0.077
+              },
+              "payment_mix": {
+                "first": 0.422,
+                "repeat": 0.092
+              },
+              "revenue_per_trip": {
+                "first": 0.139,
+                "repeat": 0.092
+              },
+              "tip_rate": {
+                "first": 0.072,
+                "repeat": 0.062
+              },
+              "top_zones": {
+                "first": 0.154,
+                "repeat": 0.076
+              },
+              "totals": {
+                "first": 0.133,
+                "repeat": 0.072
+              }
+            },
+            "queries": 50,
+            "repeat": {
+              "max": 0.214,
+              "p50": 0.072,
+              "p95": 0.196
+            },
+            "usage": {
+              "duckdb": {
+                "containers": 1,
+                "cpu_seconds": 1.113,
+                "memory_peak_bytes": 50282496,
+                "samples": 2
+              }
+            },
+            "wall_seconds": 5.985
+          },
+          "silver_1": {
+            "attach": {
+              "max": 0.047,
+              "p50": 0.035,
+              "p95": 0.047
+            },
+            "different_answers": [],
+            "errors": {},
+            "failures": 0,
+            "first": {
+              "max": 60.131,
+              "p50": 39.575,
+              "p95": 60.131
+            },
+            "per_query": {
+              "silver_by_hour": {
+                "first": 60.131,
+                "repeat": 41.971
+              },
+              "silver_top_routes": {
+                "first": 32.045,
+                "repeat": 23.378
+              },
+              "silver_totals": {
+                "first": 39.575,
+                "repeat": 2.538
+              }
+            },
+            "queries": 6,
+            "repeat": {
+              "max": 41.971,
+              "p50": 23.378,
+              "p95": 41.971
+            },
+            "usage": {
+              "duckdb": {
+                "containers": 1,
+                "cpu_seconds": 425.073,
+                "memory_peak_bytes": 8522579968,
+                "samples": 74
+              }
+            },
+            "wall_seconds": 200.89
+          }
+        },
+        "restarts": {},
+        "start_seconds": [
+          5.573
+        ],
+        "usage_errors": {
+          "count": 0,
+          "last": null
+        }
+      },
+      "error": null,
+      "name": "files_40_query_duckdb-12gi-keyed",
+      "seconds": 219.752,
+      "started_at": 1798535356.4895494,
+      "status": "ok"
+    }
+  ],
+  "scenario": "duckdb-12gi-queries",
+  "schema_version": 1,
+  "started_at": 1798535353.1648996,
+  "status": "ok"
+}

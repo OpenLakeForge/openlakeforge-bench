@@ -1,0 +1,1557 @@
+{
+  "environment": {
+    "cluster_config_override": null,
+    "component_catalog_sha256": "e649dee91f1128c7df3d584a5f2f34e9c31ef74e5f2b1b0e63f4ed14c5b0fd04",
+    "docker_server_version": "29.10.0",
+    "git_commit": "32684745cf16170743946ea1179600e19d7aae9d",
+    "git_modified": [
+      "release/node-sizes.yaml"
+    ],
+    "host": {
+      "cgroup": "v2",
+      "cpus": 16,
+      "kernel": "6.18.58.1-microsoft-standard-WSL2",
+      "machine": "x86_64",
+      "memory_bytes": 16393302016
+    },
+    "image_overrides": {},
+    "olf_version": "0.8.0",
+    "parameters": {
+      "cluster_name": "",
+      "preset": "slim",
+      "provider": "ovhcloud",
+      "query_pods": [
+        {
+          "credentials": "keyed",
+          "memory": "2Gi",
+          "threads": 2,
+          "tmp": "1Gi"
+        }
+      ],
+      "repeats": [
+        2
+      ],
+      "rounds": 5,
+      "steps": [
+        200
+      ]
+    }
+  },
+  "measurements": [
+    {
+      "detail": {
+        "currency": "EUR",
+        "provider": "ovhcloud",
+        "read_on": "2026-12-09",
+        "region": "gra"
+      },
+      "error": null,
+      "name": "price_catalog",
+      "seconds": null,
+      "started_at": 1798535599.5854247,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "allocatable_cpu_cores": 15.62,
+        "cpu_cores": 2.037,
+        "load_balancers": 0,
+        "memory_bytes": 10524557312,
+        "node_disk_gb": {
+          "b3-32": 414.144
+        },
+        "nodes": {
+          "b3-32": 2
+        },
+        "volumes_gb": {
+          "csi-cinder-high-speed-gen2": 5.369
+        }
+      },
+      "error": null,
+      "name": "inventory_at_start",
+      "seconds": null,
+      "started_at": 1798535604.68063,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "seconds_requested": 15
+      },
+      "error": null,
+      "name": "idle",
+      "seconds": 15.0,
+      "started_at": 1798535604.680676,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "by_item": {
+          "block_storage": 3e-06,
+          "control_plane": 0.0,
+          "load_balancers": 0.0,
+          "nodes": 0.001948,
+          "object_storage": 0.0
+        },
+        "cpu_utilisation_mean": 0.1304,
+        "currency": "EUR",
+        "mean_per_hour": 0.468239,
+        "peak_nodes": {
+          "b3-32": 2
+        },
+        "samples": 1,
+        "seconds": 15.0,
+        "total": 0.001951,
+        "unpriced": []
+      },
+      "error": null,
+      "name": "hourly_idle",
+      "seconds": null,
+      "started_at": 1798535619.68089,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "corpus_bytes": 210443072800,
+        "files": 200
+      },
+      "error": null,
+      "name": "files_200_stage",
+      "seconds": 189.813,
+      "started_at": 1798535619.6809044,
+      "status": "ok"
+    },
+    {
+      "detail": {},
+      "error": null,
+      "name": "files_200_deploy_trino",
+      "seconds": 56.244,
+      "started_at": 1798535809.4935384,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "end": 1798539198.924119,
+        "job": "trip_summary_pipeline",
+        "layers": {
+          "bronze": {
+            "end": 1798535880.6978571,
+            "seconds": 1.133,
+            "start": 1798535879.565029,
+            "steps": 1
+          },
+          "gold": {
+            "end": 1798539197.2959504,
+            "seconds": 547.223,
+            "start": 1798538650.0731132,
+            "steps": 1
+          },
+          "silver": {
+            "end": 1798538648.5442579,
+            "seconds": 2767.54,
+            "start": 1798535881.0045228,
+            "steps": 1
+          }
+        },
+        "product": "trip_summary",
+        "run_id": "59634cdb-0c4e-471f-ade8-44e4d07d91c2",
+        "seconds": 3319.795,
+        "start": 1798535879.129092,
+        "status": "SUCCESS",
+        "steps": [
+          {
+            "end": 1798535880.6978571,
+            "layer": "bronze",
+            "seconds": 1.133,
+            "start": 1798535879.565029,
+            "status": "SUCCESS",
+            "step": "taxi_bronze_resources"
+          },
+          {
+            "end": 1798538648.5442579,
+            "layer": "silver",
+            "seconds": 2767.54,
+            "start": 1798535881.0045228,
+            "status": "SUCCESS",
+            "step": "floe_openlakeforge__mobility__default_5502bd3e"
+          },
+          {
+            "end": 1798539197.2959504,
+            "layer": "gold",
+            "seconds": 547.223,
+            "start": 1798538650.0731132,
+            "status": "SUCCESS",
+            "step": "trip_summary_dbt_gold_assets"
+          }
+        ]
+      },
+      "error": null,
+      "name": "files_200_load",
+      "seconds": 3336.533,
+      "started_at": 1798535868.1091845,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "gold": {
+          "mart_trip_totals": {
+            "total_amount_sum": 298941777356.0,
+            "trip_distance_sum": 50938406932.0,
+            "trips": 10768491400
+          },
+          "mart_trips_by_payment": {
+            "rows": 6
+          },
+          "worst_relative_difference": 9.79310498498098e-13
+        },
+        "silver": {
+          "mobility_silver.trips_00": {
+            "count_seconds": 3.611,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          },
+          "mobility_silver.trips_01": {
+            "count_seconds": 3.151,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          },
+          "mobility_silver.trips_02": {
+            "count_seconds": 3.239,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          },
+          "mobility_silver.trips_03": {
+            "count_seconds": 3.049,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          }
+        }
+      },
+      "error": null,
+      "name": "files_200_tables",
+      "seconds": 36.436,
+      "started_at": 1798539204.6419833,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "cost": {
+          "by_item": {
+            "block_storage": 9.4e-05,
+            "control_plane": 0.0,
+            "load_balancers": 0.0,
+            "nodes": 0.069137,
+            "object_storage": 0.0
+          },
+          "cpu_utilisation_mean": 0.1863,
+          "currency": "EUR",
+          "mean_per_hour": 0.468239,
+          "peak_nodes": {
+            "b3-32": 2
+          },
+          "samples": 33,
+          "seconds": 532.275,
+          "total": 0.069231,
+          "unpriced": []
+        },
+        "end": 1798539789.180923,
+        "engine": "trino",
+        "job": "trip_summary_pipeline",
+        "layers": {
+          "gold": {
+            "end": 1798539788.4055986,
+            "seconds": 531.03,
+            "start": 1798539257.3754268,
+            "steps": 1
+          }
+        },
+        "oom_killed": [],
+        "product": "trip_summary",
+        "run_id": "07bc74a6-140a-4e33-8739-23d46925f37a",
+        "seconds": 532.275,
+        "start": 1798539256.906367,
+        "status": "SUCCESS",
+        "steps": [
+          {
+            "end": 1798539788.4055986,
+            "layer": "gold",
+            "seconds": 531.03,
+            "start": 1798539257.3754268,
+            "status": "SUCCESS",
+            "step": "trip_summary_dbt_gold_assets"
+          }
+        ],
+        "usage": {
+          "run": {
+            "containers": 1,
+            "cpu_seconds": 23.316,
+            "memory_peak_bytes": 447856640,
+            "samples": 135
+          },
+          "trino": {
+            "containers": 1,
+            "cpu_seconds": 1358.227,
+            "memory_peak_bytes": 7137902592,
+            "samples": 138
+          }
+        },
+        "usage_errors": {
+          "count": 0,
+          "last": null
+        }
+      },
+      "error": null,
+      "name": "files_200_trino_1",
+      "seconds": 544.856,
+      "started_at": 1798539245.1844258,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "gold": {
+          "mart_trip_totals": {
+            "total_amount_sum": 298941777356.0,
+            "trip_distance_sum": 50938406932.0,
+            "trips": 10768491400
+          },
+          "mart_trips_by_payment": {
+            "rows": 6
+          },
+          "worst_relative_difference": 9.79310498498098e-13
+        },
+        "silver": {
+          "mobility_silver.trips_00": {
+            "count_seconds": 2.649,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          },
+          "mobility_silver.trips_01": {
+            "count_seconds": 2.995,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          },
+          "mobility_silver.trips_02": {
+            "count_seconds": 2.896,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          },
+          "mobility_silver.trips_03": {
+            "count_seconds": 3.194,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          }
+        }
+      },
+      "error": null,
+      "name": "files_200_trino_1_tables",
+      "seconds": 33.428,
+      "started_at": 1798539790.0405686,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "cost": {
+          "by_item": {
+            "block_storage": 9.6e-05,
+            "control_plane": 0.0,
+            "load_balancers": 0.0,
+            "nodes": 0.070411,
+            "object_storage": 0.0
+          },
+          "cpu_utilisation_mean": 0.1897,
+          "currency": "EUR",
+          "mean_per_hour": 0.468239,
+          "peak_nodes": {
+            "b3-32": 2
+          },
+          "samples": 34,
+          "seconds": 542.088,
+          "total": 0.070507,
+          "unpriced": []
+        },
+        "end": 1798540373.778012,
+        "engine": "trino",
+        "job": "trip_summary_pipeline",
+        "layers": {
+          "gold": {
+            "end": 1798540373.164937,
+            "seconds": 541.078,
+            "start": 1798539832.0874155,
+            "steps": 1
+          }
+        },
+        "oom_killed": [],
+        "product": "trip_summary",
+        "run_id": "b8c7490b-dce3-41d1-9f07-96043889fc02",
+        "seconds": 542.088,
+        "start": 1798539831.690275,
+        "status": "SUCCESS",
+        "steps": [
+          {
+            "end": 1798540373.164937,
+            "layer": "gold",
+            "seconds": 541.078,
+            "start": 1798539832.0874155,
+            "status": "SUCCESS",
+            "step": "trip_summary_dbt_gold_assets"
+          }
+        ],
+        "usage": {
+          "run": {
+            "containers": 1,
+            "cpu_seconds": 24.551,
+            "memory_peak_bytes": 438943744,
+            "samples": 137
+          },
+          "trino": {
+            "containers": 1,
+            "cpu_seconds": 1344.865,
+            "memory_peak_bytes": 7231488000,
+            "samples": 139
+          }
+        },
+        "usage_errors": {
+          "count": 0,
+          "last": null
+        }
+      },
+      "error": null,
+      "name": "files_200_trino_2",
+      "seconds": 553.701,
+      "started_at": 1798539823.4692125,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "gold": {
+          "mart_trip_totals": {
+            "total_amount_sum": 298941777356.0,
+            "trip_distance_sum": 50938406932.0,
+            "trips": 10768491400
+          },
+          "mart_trips_by_payment": {
+            "rows": 6
+          },
+          "worst_relative_difference": 9.79310498498098e-13
+        },
+        "silver": {
+          "mobility_silver.trips_00": {
+            "count_seconds": 2.953,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          },
+          "mobility_silver.trips_01": {
+            "count_seconds": 3.084,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          },
+          "mobility_silver.trips_02": {
+            "count_seconds": 3.011,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          },
+          "mobility_silver.trips_03": {
+            "count_seconds": 3.193,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          }
+        }
+      },
+      "error": null,
+      "name": "files_200_trino_2_tables",
+      "seconds": 33.627,
+      "started_at": 1798540377.1703298,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "engine": "polars"
+      },
+      "error": null,
+      "name": "files_200_polars_deploy",
+      "seconds": 53.984,
+      "started_at": 1798540410.7977726,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "cost": {
+          "by_item": {
+            "block_storage": 9.2e-05,
+            "control_plane": 0.0,
+            "load_balancers": 0.0,
+            "nodes": 0.067345,
+            "object_storage": 0.0
+          },
+          "cpu_utilisation_mean": 0.2006,
+          "currency": "EUR",
+          "mean_per_hour": 0.468239,
+          "peak_nodes": {
+            "b3-32": 2
+          },
+          "samples": 33,
+          "seconds": 518.479,
+          "total": 0.067437,
+          "unpriced": []
+        },
+        "end": 1798540995.46174,
+        "engine": "polars",
+        "job": "trip_summary_pipeline",
+        "layers": {
+          "gold": {
+            "end": 1798540994.3650072,
+            "seconds": 511.55,
+            "start": 1798540482.8153148,
+            "steps": 1
+          }
+        },
+        "oom_killed": [],
+        "product": "trip_summary",
+        "run_id": "a6e60431-65ff-4f53-ae28-9016d15ab1eb",
+        "seconds": 518.479,
+        "start": 1798540476.982769,
+        "status": "SUCCESS",
+        "steps": [
+          {
+            "end": 1798540994.3650072,
+            "layer": "gold",
+            "seconds": 511.55,
+            "start": 1798540482.8153148,
+            "status": "SUCCESS",
+            "step": "trip_summary_dbt_gold_assets"
+          }
+        ],
+        "usage": {
+          "dbt": {
+            "containers": 1,
+            "cpu_seconds": 1483.404,
+            "memory_peak_bytes": 8222334976,
+            "samples": 111
+          },
+          "run": {
+            "containers": 1,
+            "cpu_seconds": 10.922,
+            "memory_peak_bytes": 263032832,
+            "samples": 114
+          },
+          "trino": {
+            "containers": 1,
+            "cpu_seconds": 19.433,
+            "memory_peak_bytes": 7217942528,
+            "samples": 117
+          }
+        },
+        "usage_errors": {
+          "count": 1,
+          "last": "kubectl exec failed: error: unable to upgrade connection: container not found (\"dagster\")"
+        }
+      },
+      "error": null,
+      "name": "files_200_polars_1",
+      "seconds": 534.329,
+      "started_at": 1798540467.304202,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "gold": {
+          "mart_trip_totals": {
+            "total_amount_sum": 298941777355.9997,
+            "trip_distance_sum": 50938406932.0,
+            "trips": 10768491400
+          },
+          "mart_trips_by_payment": {
+            "rows": 6
+          },
+          "worst_relative_difference": 9.807109685297514e-13
+        },
+        "silver": {
+          "mobility_silver.trips_00": {
+            "count_seconds": 3.248,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          },
+          "mobility_silver.trips_01": {
+            "count_seconds": 2.707,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          },
+          "mobility_silver.trips_02": {
+            "count_seconds": 3.258,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          },
+          "mobility_silver.trips_03": {
+            "count_seconds": 3.314,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          }
+        }
+      },
+      "error": null,
+      "name": "files_200_polars_1_tables",
+      "seconds": 43.061,
+      "started_at": 1798541001.6332932,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "cost": {
+          "by_item": {
+            "block_storage": 9.3e-05,
+            "control_plane": 0.0,
+            "load_balancers": 0.0,
+            "nodes": 0.068191,
+            "object_storage": 0.0
+          },
+          "cpu_utilisation_mean": 0.207,
+          "currency": "EUR",
+          "mean_per_hour": 0.468239,
+          "peak_nodes": {
+            "b3-32": 2
+          },
+          "samples": 33,
+          "seconds": 524.996,
+          "total": 0.068284,
+          "unpriced": []
+        },
+        "end": 1798541580.743472,
+        "engine": "polars",
+        "job": "trip_summary_pipeline",
+        "layers": {
+          "gold": {
+            "end": 1798541578.9818463,
+            "seconds": 517.43,
+            "start": 1798541061.5521681,
+            "steps": 1
+          }
+        },
+        "oom_killed": [],
+        "product": "trip_summary",
+        "run_id": "1f3cadec-5b32-4c24-b39d-4ac3e4515ddf",
+        "seconds": 524.996,
+        "start": 1798541055.747329,
+        "status": "SUCCESS",
+        "steps": [
+          {
+            "end": 1798541578.9818463,
+            "layer": "gold",
+            "seconds": 517.43,
+            "start": 1798541061.5521681,
+            "status": "SUCCESS",
+            "step": "trip_summary_dbt_gold_assets"
+          }
+        ],
+        "usage": {
+          "dbt": {
+            "containers": 1,
+            "cpu_seconds": 1472.116,
+            "memory_peak_bytes": 8435494912,
+            "samples": 112
+          },
+          "run": {
+            "containers": 1,
+            "cpu_seconds": 8.988,
+            "memory_peak_bytes": 263254016,
+            "samples": 113
+          },
+          "trino": {
+            "containers": 1,
+            "cpu_seconds": 19.654,
+            "memory_peak_bytes": 7225061376,
+            "samples": 119
+          }
+        },
+        "usage_errors": {
+          "count": 2,
+          "last": "kubectl exec failed: error: cannot exec into a container in a completed pod; current phase is Succeeded"
+        }
+      },
+      "error": null,
+      "name": "files_200_polars_2",
+      "seconds": 546.234,
+      "started_at": 1798541044.6941295,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "gold": {
+          "mart_trip_totals": {
+            "total_amount_sum": 298941777355.99963,
+            "trip_distance_sum": 50938406932.00001,
+            "trips": 10768491400
+          },
+          "mart_trips_by_payment": {
+            "rows": 6
+          },
+          "worst_relative_difference": 9.810929149020207e-13
+        },
+        "silver": {
+          "mobility_silver.trips_00": {
+            "count_seconds": 3.179,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          },
+          "mobility_silver.trips_01": {
+            "count_seconds": 2.874,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          },
+          "mobility_silver.trips_02": {
+            "count_seconds": 2.896,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          },
+          "mobility_silver.trips_03": {
+            "count_seconds": 2.742,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          }
+        }
+      },
+      "error": null,
+      "name": "files_200_polars_2_tables",
+      "seconds": 33.662,
+      "started_at": 1798541590.9286351,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "engine": "duckdb"
+      },
+      "error": null,
+      "name": "files_200_duckdb_deploy",
+      "seconds": 53.253,
+      "started_at": 1798541624.591241,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "cost": {
+          "by_item": {
+            "block_storage": 0.000288,
+            "control_plane": 0.0,
+            "load_balancers": 0.0,
+            "nodes": 0.210936,
+            "object_storage": 0.0
+          },
+          "cpu_utilisation_mean": 0.0988,
+          "currency": "EUR",
+          "mean_per_hour": 0.468239,
+          "peak_nodes": {
+            "b3-32": 2
+          },
+          "samples": 100,
+          "seconds": 1623.976,
+          "total": 0.211225,
+          "unpriced": []
+        },
+        "end": 1798543317.378809,
+        "engine": "duckdb",
+        "job": "trip_summary_pipeline",
+        "layers": {
+          "gold": {
+            "end": 1798543315.6301935,
+            "seconds": 1616.35,
+            "start": 1798541699.2798185,
+            "steps": 1
+          }
+        },
+        "oom_killed": [],
+        "product": "trip_summary",
+        "run_id": "58ec5e2d-c024-4124-add0-c88ece758ee1",
+        "seconds": 1623.976,
+        "start": 1798541693.402962,
+        "status": "SUCCESS",
+        "steps": [
+          {
+            "end": 1798543315.6301935,
+            "layer": "gold",
+            "seconds": 1616.35,
+            "start": 1798541699.2798185,
+            "status": "SUCCESS",
+            "step": "trip_summary_dbt_gold_assets"
+          }
+        ],
+        "usage": {
+          "dbt": {
+            "containers": 1,
+            "cpu_seconds": 1504.179,
+            "memory_peak_bytes": 8497188864,
+            "samples": 355
+          },
+          "run": {
+            "containers": 1,
+            "cpu_seconds": 36.754,
+            "memory_peak_bytes": 263299072,
+            "samples": 358
+          },
+          "trino": {
+            "containers": 1,
+            "cpu_seconds": 61.03,
+            "memory_peak_bytes": 7224025088,
+            "samples": 362
+          }
+        },
+        "usage_errors": {
+          "count": 3,
+          "last": "kubectl exec failed: error: unable to upgrade connection: container not found (\"dagster\")"
+        }
+      },
+      "error": null,
+      "name": "files_200_duckdb_1",
+      "seconds": 1638.795,
+      "started_at": 1798541680.6890824,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "gold": {
+          "mart_trip_totals": {
+            "total_amount_sum": 298941777356.0,
+            "trip_distance_sum": 50938406932.0,
+            "trips": 10768491400
+          },
+          "mart_trips_by_payment": {
+            "rows": 6
+          },
+          "worst_relative_difference": 9.794378139555209e-13
+        },
+        "silver": {
+          "mobility_silver.trips_00": {
+            "count_seconds": 3.188,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          },
+          "mobility_silver.trips_01": {
+            "count_seconds": 3.135,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          },
+          "mobility_silver.trips_02": {
+            "count_seconds": 3.926,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          },
+          "mobility_silver.trips_03": {
+            "count_seconds": 2.952,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          }
+        }
+      },
+      "error": null,
+      "name": "files_200_duckdb_1_tables",
+      "seconds": 36.201,
+      "started_at": 1798543319.4838583,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "cost": {
+          "by_item": {
+            "block_storage": 0.000289,
+            "control_plane": 0.0,
+            "load_balancers": 0.0,
+            "nodes": 0.211435,
+            "object_storage": 0.0
+          },
+          "cpu_utilisation_mean": 0.0966,
+          "currency": "EUR",
+          "mean_per_hour": 0.468239,
+          "peak_nodes": {
+            "b3-32": 2
+          },
+          "samples": 100,
+          "seconds": 1627.811,
+          "total": 0.211724,
+          "unpriced": []
+        },
+        "end": 1798544996.074756,
+        "engine": "duckdb",
+        "job": "trip_summary_pipeline",
+        "layers": {
+          "gold": {
+            "end": 1798544994.4698887,
+            "seconds": 1620.445,
+            "start": 1798543374.02463,
+            "steps": 1
+          }
+        },
+        "oom_killed": [],
+        "product": "trip_summary",
+        "run_id": "7aa38bbc-6b37-4e80-8865-8b59c39b6cda",
+        "seconds": 1627.811,
+        "start": 1798543368.264109,
+        "status": "SUCCESS",
+        "steps": [
+          {
+            "end": 1798544994.4698887,
+            "layer": "gold",
+            "seconds": 1620.445,
+            "start": 1798543374.02463,
+            "status": "SUCCESS",
+            "step": "trip_summary_dbt_gold_assets"
+          }
+        ],
+        "usage": {
+          "dbt": {
+            "containers": 1,
+            "cpu_seconds": 1499.432,
+            "memory_peak_bytes": 8445591552,
+            "samples": 357
+          },
+          "run": {
+            "containers": 1,
+            "cpu_seconds": 37.202,
+            "memory_peak_bytes": 263000064,
+            "samples": 359
+          },
+          "trino": {
+            "containers": 1,
+            "cpu_seconds": 61.007,
+            "memory_peak_bytes": 7230550016,
+            "samples": 364
+          }
+        },
+        "usage_errors": {
+          "count": 2,
+          "last": "kubectl exec failed: error: unable to upgrade connection: container not found (\"dagster\")"
+        }
+      },
+      "error": null,
+      "name": "files_200_duckdb_2",
+      "seconds": 1647.407,
+      "started_at": 1798543355.6851766,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "gold": {
+          "mart_trip_totals": {
+            "total_amount_sum": 298941777356.0,
+            "trip_distance_sum": 50938406932.0,
+            "trips": 10768491400
+          },
+          "mart_trips_by_payment": {
+            "rows": 6
+          },
+          "worst_relative_difference": 9.794378139555209e-13
+        },
+        "silver": {
+          "mobility_silver.trips_00": {
+            "count_seconds": 3.105,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          },
+          "mobility_silver.trips_01": {
+            "count_seconds": 2.825,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          },
+          "mobility_silver.trips_02": {
+            "count_seconds": 2.961,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          },
+          "mobility_silver.trips_03": {
+            "count_seconds": 2.966,
+            "data_file_bytes": 44596697691,
+            "data_files": 2693,
+            "rows": 2692122850,
+            "snapshots": 2
+          }
+        }
+      },
+      "error": null,
+      "name": "files_200_duckdb_2_tables",
+      "seconds": 34.716,
+      "started_at": 1798545003.092661,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "rows": [
+          {
+            "engine": "trino",
+            "label": "files_200",
+            "runs": [
+              {
+                "cost": 0.069231,
+                "cpu_seconds": 1381.543,
+                "currency": "EUR",
+                "gold_seconds": 531.03,
+                "memory_peak_bytes": 7137902592,
+                "run_seconds": 532.275
+              },
+              {
+                "cost": 0.070507,
+                "cpu_seconds": 1369.416,
+                "currency": "EUR",
+                "gold_seconds": 541.078,
+                "memory_peak_bytes": 7231488000,
+                "run_seconds": 542.088
+              }
+            ]
+          },
+          {
+            "engine": "polars",
+            "label": "files_200",
+            "runs": [
+              {
+                "cost": 0.067437,
+                "cpu_seconds": 1494.326,
+                "currency": "EUR",
+                "gold_seconds": 511.55,
+                "memory_peak_bytes": 8222334976,
+                "run_seconds": 518.479
+              },
+              {
+                "cost": 0.068284,
+                "cpu_seconds": 1481.104,
+                "currency": "EUR",
+                "gold_seconds": 517.43,
+                "memory_peak_bytes": 8435494912,
+                "run_seconds": 524.996
+              }
+            ]
+          },
+          {
+            "engine": "duckdb",
+            "label": "files_200",
+            "runs": [
+              {
+                "cost": 0.211225,
+                "cpu_seconds": 1540.933,
+                "currency": "EUR",
+                "gold_seconds": 1616.35,
+                "memory_peak_bytes": 8497188864,
+                "run_seconds": 1623.976
+              },
+              {
+                "cost": 0.211724,
+                "cpu_seconds": 1536.634,
+                "currency": "EUR",
+                "gold_seconds": 1620.445,
+                "memory_peak_bytes": 8445591552,
+                "run_seconds": 1627.811
+              }
+            ]
+          }
+        ]
+      },
+      "error": null,
+      "name": "files_200_engines",
+      "seconds": null,
+      "started_at": 1798545037.8090634,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "engine": "trino",
+        "loads": {
+          "dashboard_1": {
+            "attach": {
+              "max": null,
+              "p50": null,
+              "p95": null
+            },
+            "different_answers": [],
+            "errors": {},
+            "failures": 0,
+            "first": {
+              "max": 0.673,
+              "p50": 0.108,
+              "p95": 0.673
+            },
+            "per_query": {
+              "by_month": {
+                "first": 0.121,
+                "repeat": 0.091
+              },
+              "by_payment": {
+                "first": 0.101,
+                "repeat": 0.064
+              },
+              "day_of_week": {
+                "first": 0.08,
+                "repeat": 0.071
+              },
+              "last_30_days": {
+                "first": 0.441,
+                "repeat": 0.12
+              },
+              "one_zone": {
+                "first": 0.113,
+                "repeat": 0.09
+              },
+              "payment_mix": {
+                "first": 0.673,
+                "repeat": 0.1
+              },
+              "revenue_per_trip": {
+                "first": 0.103,
+                "repeat": 0.095
+              },
+              "tip_rate": {
+                "first": 0.09,
+                "repeat": 0.079
+              },
+              "top_zones": {
+                "first": 0.443,
+                "repeat": 0.074
+              },
+              "totals": {
+                "first": 0.058,
+                "repeat": 0.057
+              }
+            },
+            "queries": 50,
+            "repeat": {
+              "max": 0.182,
+              "p50": 0.08,
+              "p95": 0.163
+            },
+            "usage": {
+              "trino": {
+                "containers": 1,
+                "cpu_seconds": 8.559,
+                "memory_peak_bytes": 6909722624,
+                "samples": 3
+              }
+            },
+            "wall_seconds": 6.772
+          },
+          "dashboard_3": {
+            "attach": {
+              "max": null,
+              "p50": null,
+              "p95": null
+            },
+            "different_answers": [],
+            "errors": {},
+            "failures": 0,
+            "first": {
+              "max": 0.292,
+              "p50": 0.079,
+              "p95": 0.117
+            },
+            "per_query": {
+              "by_month": {
+                "first": 0.079,
+                "repeat": 0.072
+              },
+              "by_payment": {
+                "first": 0.062,
+                "repeat": 0.075
+              },
+              "day_of_week": {
+                "first": 0.069,
+                "repeat": 0.071
+              },
+              "last_30_days": {
+                "first": 0.112,
+                "repeat": 0.107
+              },
+              "one_zone": {
+                "first": 0.084,
+                "repeat": 0.082
+              },
+              "payment_mix": {
+                "first": 0.092,
+                "repeat": 0.082
+              },
+              "revenue_per_trip": {
+                "first": 0.094,
+                "repeat": 0.087
+              },
+              "tip_rate": {
+                "first": 0.072,
+                "repeat": 0.067
+              },
+              "top_zones": {
+                "first": 0.056,
+                "repeat": 0.057
+              },
+              "totals": {
+                "first": 0.06,
+                "repeat": 0.058
+              }
+            },
+            "queries": 150,
+            "repeat": {
+              "max": 0.253,
+              "p50": 0.076,
+              "p95": 0.144
+            },
+            "usage": {
+              "trino": {
+                "containers": 1,
+                "cpu_seconds": 8.375,
+                "memory_peak_bytes": 6936162304,
+                "samples": 2
+              }
+            },
+            "wall_seconds": 5.152
+          },
+          "silver_1": {
+            "attach": {
+              "max": null,
+              "p50": null,
+              "p95": null
+            },
+            "different_answers": [],
+            "errors": {},
+            "failures": 0,
+            "first": {
+              "max": 441.409,
+              "p50": 355.628,
+              "p95": 441.409
+            },
+            "per_query": {
+              "silver_by_hour": {
+                "first": 441.409,
+                "repeat": 424.109
+              },
+              "silver_top_routes": {
+                "first": 355.628,
+                "repeat": 335.036
+              },
+              "silver_totals": {
+                "first": 208.212,
+                "repeat": 187.336
+              }
+            },
+            "queries": 6,
+            "repeat": {
+              "max": 424.109,
+              "p50": 335.036,
+              "p95": 424.109
+            },
+            "usage": {
+              "trino": {
+                "containers": 1,
+                "cpu_seconds": 3372.936,
+                "memory_peak_bytes": 6948118528,
+                "samples": 709
+              }
+            },
+            "wall_seconds": 1952.731
+          }
+        },
+        "restarts": {},
+        "start_seconds": [
+          3.13,
+          2.697,
+          2.536
+        ],
+        "usage_errors": {
+          "count": 0,
+          "last": null
+        }
+      },
+      "error": null,
+      "name": "files_200_query_trino",
+      "seconds": 1980.811,
+      "started_at": 1798545041.596618,
+      "status": "ok"
+    },
+    {
+      "detail": {
+        "engine": "duckdb-2gi-keyed",
+        "loads": {
+          "dashboard_1": {
+            "attach": {
+              "max": 0.05,
+              "p50": 0.023,
+              "p95": 0.032
+            },
+            "different_answers": [],
+            "errors": {},
+            "failures": 0,
+            "first": {
+              "max": 0.593,
+              "p50": 0.171,
+              "p95": 0.593
+            },
+            "per_query": {
+              "by_month": {
+                "first": 0.034,
+                "repeat": 0.04
+              },
+              "by_payment": {
+                "first": 0.273,
+                "repeat": 0.066
+              },
+              "day_of_week": {
+                "first": 0.049,
+                "repeat": 0.055
+              },
+              "last_30_days": {
+                "first": 0.164,
+                "repeat": 0.045
+              },
+              "one_zone": {
+                "first": 0.087,
+                "repeat": 0.062
+              },
+              "payment_mix": {
+                "first": 0.593,
+                "repeat": 0.077
+              },
+              "revenue_per_trip": {
+                "first": 0.222,
+                "repeat": 0.096
+              },
+              "tip_rate": {
+                "first": 0.064,
+                "repeat": 0.059
+              },
+              "top_zones": {
+                "first": 0.301,
+                "repeat": 0.072
+              },
+              "totals": {
+                "first": 0.177,
+                "repeat": 0.059
+              }
+            },
+            "queries": 50,
+            "repeat": {
+              "max": 0.217,
+              "p50": 0.06,
+              "p95": 0.179
+            },
+            "usage": {
+              "duckdb": {
+                "containers": 3,
+                "cpu_seconds": 1.64,
+                "memory_peak_bytes": 51417088,
+                "samples": 5
+              }
+            },
+            "wall_seconds": 5.859
+          },
+          "dashboard_3": {
+            "attach": {
+              "max": 0.058,
+              "p50": 0.024,
+              "p95": 0.034
+            },
+            "different_answers": [],
+            "errors": {},
+            "failures": 0,
+            "first": {
+              "max": 0.564,
+              "p50": 0.1,
+              "p95": 0.537
+            },
+            "per_query": {
+              "by_month": {
+                "first": 0.079,
+                "repeat": 0.062
+              },
+              "by_payment": {
+                "first": 0.104,
+                "repeat": 0.066
+              },
+              "day_of_week": {
+                "first": 0.043,
+                "repeat": 0.045
+              },
+              "last_30_days": {
+                "first": 0.114,
+                "repeat": 0.076
+              },
+              "one_zone": {
+                "first": 0.112,
+                "repeat": 0.074
+              },
+              "payment_mix": {
+                "first": 0.537,
+                "repeat": 0.078
+              },
+              "revenue_per_trip": {
+                "first": 0.114,
+                "repeat": 0.093
+              },
+              "tip_rate": {
+                "first": 0.061,
+                "repeat": 0.063
+              },
+              "top_zones": {
+                "first": 0.09,
+                "repeat": 0.062
+              },
+              "totals": {
+                "first": 0.191,
+                "repeat": 0.064
+              }
+            },
+            "queries": 150,
+            "repeat": {
+              "max": 0.249,
+              "p50": 0.069,
+              "p95": 0.118
+            },
+            "usage": {
+              "duckdb": {
+                "containers": 3,
+                "cpu_seconds": 1.105,
+                "memory_peak_bytes": 55795712,
+                "samples": 4
+              }
+            },
+            "wall_seconds": 5.955
+          }
+        },
+        "start_seconds": [
+          7.116,
+          4.839,
+          4.726
+        ]
+      },
+      "error": "~/.olf-ovh-engines/home/toolchains/0.8.0/linux-amd64/bin/kubectl-298e19e9c6c17199011404278f0ff8168a7eca4217edad9097af577023a5620f --context <context> exec -i -n olf-dev olf-bench-query-0 -c client -- python - {\"engine\": \"duckdb\", \"queries\": {\"silver_totals\": \"SELECT count(*) AS trips, sum(total_amount) AS amount FROM (SELECT pickup_at, pickup_location_id, dropoff_location_id, trip_distance, fare_amount, total_amount FROM lake.mobility_silver.trips_00 UNION ALL SELECT pickup_at, pickup_location_id, dropoff_location_id, trip_distance, fare_amount, total_amount FROM lake.mobility_silver.trips_01 UNION ALL SELECT pickup_at, pickup_location_id, dropoff_location_id, trip_distance, fare_amount, total_amount FROM lake.mobility_silver.trips_02 UNION ALL SELECT pickup_at, pickup_location_id, dropoff_location_id, trip_distance, fare_amount, total_amount FROM lake.mobility_silver.trips_03) AS trips\", \"silver_by_hour\": \"SELECT extract(hour FROM pickup_at) AS pickup_hour, count(*) AS trips, avg(trip_distance) AS distance FROM (SELECT pickup_at, pickup_location_id, dropoff_location_id, trip_distance, fare_amount, total_amount FROM lake.mobility_silver.trips_00 UNION ALL SELECT pickup_at, pickup_location_id, dropoff_location_id, trip_distance, fare_amount, total_amount FROM lake.mobility_silver.trips_01 UNION ALL SELECT pickup_at, pickup_location_id, dropoff_location_id, trip_distance, fare_amount, total_amount FROM lake.mobility_silver.trips_02 UNION ALL SELECT pickup_at, pickup_location_id, dropoff_location_id, trip_distance, fare_amount, total_amount FROM lake.mobility_silver.trips_03) AS trips GROUP BY 1 ORDER BY 1\", \"silver_top_routes\": \"SELECT pickup_location_id, dropoff_location_id, count(*) AS trips, avg(fare_amount) AS fare FROM (SELECT pickup_at, pickup_location_id, dropoff_location_id, trip_distance, fare_amount, total_amount FROM lake.mobility_silver.trips_00 UNION ALL SELECT pickup_at, pickup_location_id, dropoff_location_id, trip_distance, fare_amount, total_amount FROM lake.mobility_silver.trips_01 UNION ALL SELECT pickup_at, pickup_location_id, dropoff_location_id, trip_distance, fare_amount, total_amount FROM lake.mobility_silver.trips_02 UNION ALL SELECT pickup_at, pickup_location_id, dropoff_location_id, trip_distance, fare_amount, total_amount FROM lake.mobility_silver.trips_03) AS trips GROUP BY 1, 2 ORDER BY 3 DESC, 1, 2 LIMIT 20\"}, \"rounds\": 2, \"timeout_seconds\": 900.0, \"credentials\": \"keyed\"} failed: E1229 16:54:39.685832 1382606 v2.go:129] \"Unhandled Error\" err=\"next reader: read tcp <ip>-><ip>: read: connection reset by peer\"\nE1229 16:54:39.685906 1382606 v2.go:167] \"Unhandled Error\" err=\"next reader: read tcp <ip>-><ip>: read: connection reset by peer\"\nE1229 16:54:39.685911 1382606 v2.go:150] \"Unhandled Error\" err=\"next reader: read tcp <ip>-><ip>: read: connection reset by peer\"\nerror: error reading from error stream: next reader: read tcp <ip>-><ip>: read: connection reset by peer",
+      "name": "files_200_query_duckdb-2gi-keyed",
+      "seconds": 1808.689,
+      "started_at": 1798547022.4074483,
+      "status": "failed"
+    },
+    {
+      "detail": {
+        "rows": [
+          {
+            "cpu_seconds": 8.559,
+            "different_answers": [],
+            "engine": "trino",
+            "failures": 0,
+            "first": {
+              "max": 0.673,
+              "p50": 0.108,
+              "p95": 0.673
+            },
+            "label": "files_200",
+            "memory_peak_bytes": 6909722624,
+            "queries": "dashboard",
+            "repeat": {
+              "max": 0.182,
+              "p50": 0.08,
+              "p95": 0.163
+            },
+            "start_seconds": null,
+            "users": 1
+          },
+          {
+            "cpu_seconds": 8.375,
+            "different_answers": [],
+            "engine": "trino",
+            "failures": 0,
+            "first": {
+              "max": 0.292,
+              "p50": 0.079,
+              "p95": 0.117
+            },
+            "label": "files_200",
+            "memory_peak_bytes": 6936162304,
+            "queries": "dashboard",
+            "repeat": {
+              "max": 0.253,
+              "p50": 0.076,
+              "p95": 0.144
+            },
+            "start_seconds": null,
+            "users": 3
+          },
+          {
+            "cpu_seconds": 3372.936,
+            "different_answers": [],
+            "engine": "trino",
+            "failures": 0,
+            "first": {
+              "max": 441.409,
+              "p50": 355.628,
+              "p95": 441.409
+            },
+            "label": "files_200",
+            "memory_peak_bytes": 6948118528,
+            "queries": "silver",
+            "repeat": {
+              "max": 424.109,
+              "p50": 335.036,
+              "p95": 424.109
+            },
+            "start_seconds": null,
+            "users": 1
+          },
+          {
+            "engine": "duckdb-2gi-keyed",
+            "error": "~/.olf-ovh-engines/home/toolchains/0.8.0/linux-amd64/bin/kubectl-298e19e9c6c17199011404278f0ff8168a7eca4217edad9097af577023a5620f --context <context> exec -i -n olf-dev olf-bench-query-0 -c client -- python - {\"engine\": \"duckdb\", \"queries\": {\"silver_totals\": \"SELECT count(*) AS trips, sum(total_amount) AS amount FROM (SELECT pickup_at, pickup_location_id, dropoff_location_id, trip_distance, fare_amount, total_amount FROM lake.mobility_silver.trips_00 UNION ALL SELECT pickup_at, pickup_location_id, dropoff_location_id, trip_distance, fare_amount, total_amount FROM lake.mobility_silver.trips_01 UNION ALL SELECT pickup_at, pickup_location_id, dropoff_location_id, trip_distance, fare_amount, total_amount FROM lake.mobility_silver.trips_02 UNION ALL SELECT pickup_at, pickup_location_id, dropoff_location_id, trip_distance, fare_amount, total_amount FROM lake.mobility_silver.trips_03) AS trips\", \"silver_by_hour\": \"SELECT extract(hour FROM pickup_at) AS pickup_hour, count(*) AS trips, avg(trip_distance) AS distance FROM (SELECT pickup_at, pickup_location_id, dropoff_location_id, trip_distance, fare_amount, total_amount FROM lake.mobility_silver.trips_00 UNION ALL SELECT pickup_at, pickup_location_id, dropoff_location_id, trip_distance, fare_amount, total_amount FROM lake.mobility_silver.trips_01 UNION ALL SELECT pickup_at, pickup_location_id, dropoff_location_id, trip_distance, fare_amount, total_amount FROM lake.mobility_silver.trips_02 UNION ALL SELECT pickup_at, pickup_location_id, dropoff_location_id, trip_distance, fare_amount, total_amount FROM lake.mobility_silver.trips_03) AS trips GROUP BY 1 ORDER BY 1\", \"silver_top_routes\": \"SELECT pickup_location_id, dropoff_location_id, count(*) AS trips, avg(fare_amount) AS fare FROM (SELECT pickup_at, pickup_location_id, dropoff_location_id, trip_distance, fare_amount, total_amount FROM lake.mobility_silver.trips_00 UNION ALL SELECT pickup_at, pickup_location_id, dropoff_location_id, trip_distance, fare_amount, total_amount FROM lake.mobility_silver.trips_01 UNION ALL SELECT pickup_at, pickup_location_id, dropoff_location_id, trip_distance, fare_amount, total_amount FROM lake.mobility_silver.trips_02 UNION ALL SELECT pickup_at, pickup_location_id, dropoff_location_id, trip_distance, fare_amount, total_amount FROM lake.mobility_silver.trips_03) AS trips GROUP BY 1, 2 ORDER BY 3 DESC, 1, 2 LIMIT 20\"}, \"rounds\": 2, \"timeout_seconds\": 900.0, \"credentials\": \"keyed\"} failed: E1229 16:54:39.685832 1382606 v2.go:129] \"Unhandled Error\" err=\"next reader: read tcp <ip>-><ip>: read: connection reset by peer\"\nE1229 16:54:39.685906 1382606 v2.go:167] \"Unhandled Error\" err=\"next reader: read tcp <ip>-><ip>: read: connection reset by peer\"\nE1229 16:54:39.685911 1382606 v2.go:150] \"Unhandled Error\" err=\"next reader: read tcp <ip>-><ip>: read: connection reset by peer\"\nerror: error reading from error stream: next reader: read tcp <ip>-><ip>: read: connection reset by peer",
+            "label": "files_200"
+          }
+        ]
+      },
+      "error": null,
+      "name": "files_200_queries",
+      "seconds": null,
+      "started_at": 1798559688.5375578,
+      "status": "ok"
+    }
+  ],
+  "scenario": "cloud-engines-ovhcloud",
+  "schema_version": 1,
+  "started_at": 1798535599.5813637,
+  "status": "failed"
+}

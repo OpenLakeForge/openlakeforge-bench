@@ -531,6 +531,7 @@ Docker version, and any kind-config or image override in effect.
 
 | Date | Host | Summary |
 | --- | --- | --- |
+| 2026-12-29 | Cloud stages on Scaleway and OVHcloud: I and J, Trino, Polars and DuckDB at 40 and 200 GB | [results/2026-12-29-cloud-engines](results/2026-12-29-cloud-engines/README.md) |
 | 2026-11-08 | GitHub-hosted runner, 4 vCPU, 15.6 GiB, cgroup v2: A, B at ×100, ×10,000 and ×30,000, and C at 100 tables, after the Trino and dlt changes | [results/2026-11-08-main](results/2026-11-08-main/README.md) |
 | 2026-10-30 | GitHub-hosted runner: scenario C, 100 and 300 tables | [results/2026-10-30-many-tables](results/2026-10-30-many-tables/README.md) |
 | 2026-10-30 | GitHub-hosted runner, 4 vCPU, 15.6 GiB, cgroup v2 (reference) | [results/2026-10-30-github-runner](results/2026-10-30-github-runner/README.md) |
