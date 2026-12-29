@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import io
 import json
+import urllib.error
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
@@ -18,7 +20,7 @@ import olf_bench._engines as engines
 from olf_bench import _query_client as client
 from olf_bench._container_usage import Container, ContainerUsage, JobPods
 from olf_bench._parquet_project import generate
-from olf_bench._query_engines import DuckDbPod, compare_answers, pod_manifest, queries, summarize_answers
+from olf_bench._query_engines import DuckDbPod, QueryPods, compare_answers, pod_manifest, queries, summarize_answers
 from olf_bench._record import BenchError, BenchRecord
 from olf_bench._scenarios import Target
 from olf_bench._summary import summarize
@@ -127,6 +129,18 @@ def test_container_usage_keeps_the_highest_memory_and_adds_up_the_cpu_of_a_windo
     assert usage.window(0, 30) == {"dbt": {"containers": 2, "samples": 4, "memory_peak_bytes": 400, "cpu_seconds": 4.5}}
     assert usage.errors == 1
     assert usage.window(80, 95)["dbt"]["cpu_seconds"] is None
+
+
+def test_cpu_used_before_a_restart_is_kept() -> None:
+    clock = iter([1.0, 2.0, 3.0, 4.0])
+    output = iter(["1 0 1000000", "1 0 3000000", "1 0 500000", "1 0 2000000"])
+    usage = ContainerUsage(
+        lambda: [Container("duckdb", "dev", "a")], lambda _target: next(output), now=lambda: next(clock)
+    )
+    for _ in range(4):
+        usage.sample()
+
+    assert usage.window(0, 5)["duckdb"]["cpu_seconds"] == 4.0
 
 
 def test_job_pods_lists_the_running_ones_and_remembers_the_killed_ones() -> None:
@@ -265,6 +279,44 @@ def test_answers_are_compared_across_the_types_and_order_each_engine_prints() ->
     assert compare_answers(baseline, trino) == []
     assert compare_answers(baseline, duckdb) == []
     assert compare_answers(baseline, [_answer("months", 1, 1.0, [["2024-01-01", 8, 1.0]])]) == ["months"]
+
+
+def test_a_count_that_differs_by_one_is_named_once_for_every_user_who_got_it() -> None:
+    baseline: dict[str, Any] = {}
+    assert compare_answers(baseline, [_answer("totals", 1, 1.0, [[100000000]])]) == []
+
+    wrong = _answer("totals", 1, 1.0, [[100000001]])
+    assert compare_answers(baseline, [_answer("totals", 1, 1.0, [[100000000]]), wrong, wrong]) == ["totals"]
+
+
+def test_a_pod_is_replaced_after_its_last_query_times_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    pods = QueryPods.__new__(QueryPods)
+    pods._pod = DuckDbPod()
+    done: list[str] = []
+    monkeypatch.setattr(pods, "ask", lambda *_a, **_k: [{"name": "a", "round": 1, "error": "x", "timed_out": True}])
+    monkeypatch.setattr(pods, "delete", lambda index: done.append(f"delete {index}"))
+    monkeypatch.setattr(pods, "start", lambda index: done.append(f"start {index}"))
+
+    assert len(pods.run(0, {"a": "SELECT 1"}, rounds=1, timeout=1)) == 1
+    assert done == ["delete 0", "start 0"]
+
+
+def test_a_trino_that_keeps_answering_503_times_out_and_is_cancelled(monkeypatch: pytest.MonkeyPatch) -> None:
+    methods: list[str] = []
+
+    def urlopen(request: Any, timeout: float) -> io.BytesIO:
+        methods.append(request.method)
+        if request.method == "GET":
+            raise urllib.error.HTTPError(request.full_url, 503, "busy", None, None)  # type: ignore[arg-type]
+        return io.BytesIO(b'{"nextUri": "http://trino/1"}' if request.method == "POST" else b"")
+
+    monkeypatch.setattr(client.urllib.request, "urlopen", urlopen)
+    trino = client.Trino.__new__(client.Trino)
+    trino._base, trino._headers = "http://trino", {}
+
+    with pytest.raises(client.TimedOut):
+        trino.run("SELECT 1", 0.25)
+    assert methods[-1] == "DELETE"
 
 
 def test_the_summary_shows_both_comparisons(tmp_path: Path) -> None:

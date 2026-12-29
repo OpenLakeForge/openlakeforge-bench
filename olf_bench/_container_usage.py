@@ -8,6 +8,7 @@ A container that lived between two samples has no reading, and is absent, never 
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import subprocess
@@ -124,9 +125,11 @@ class ContainerUsage:
             part["samples"] += len(inside)
             part["memory_peak_bytes"] = max(part["memory_peak_bytes"], *(reading.memory_bytes for reading in inside))
             # From the first to the last sample, so it leaves out up to one interval at each end.
-            used = (inside[-1].cpu_usec - inside[0].cpu_usec) / 1e6
+            # The counter starts again from zero when a container restarts or its pod is replaced.
+            counters = [reading.cpu_usec for reading in inside]
+            used = sum(b - a if b >= a else b for a, b in itertools.pairwise(counters)) / 1e6
             if len(inside) > 1:  # one sample says nothing about CPU: null, never zero
-                part["cpu_seconds"] = round((part["cpu_seconds"] or 0.0) + max(used, 0.0), 3)
+                part["cpu_seconds"] = round((part["cpu_seconds"] or 0.0) + used, 3)
         return parts
 
     def _failed(self, exc: BaseException) -> None:

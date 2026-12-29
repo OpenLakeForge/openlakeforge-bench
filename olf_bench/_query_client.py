@@ -98,13 +98,13 @@ class DuckDb:
 
     def run(self, sql: str, timeout: float) -> dict:
         start = time.monotonic()
-        for statement in identity(self._env, self._token, self._credentials):
-            self._remote(statement)
-        attached = time.monotonic()
         box: dict = {}
 
         def work() -> None:
             try:
+                for statement in identity(self._env, self._token, self._credentials):
+                    self._remote(statement)
+                box["attached"] = time.monotonic()
                 box["rows"] = self._remote(sql)
             except Exception as exc:  # noqa: BLE001 - handed to the caller's thread
                 box["error"] = exc
@@ -118,7 +118,7 @@ class DuckDb:
         if "error" in box:
             raise box["error"]
         end = time.monotonic()
-        return {"seconds": end - start, "attach_seconds": attached - start, "rows": box["rows"]}
+        return {"seconds": end - start, "attach_seconds": box["attached"] - start, "rows": box["rows"]}
 
     def recover(self) -> None:
         """After a failure the server may be restarting (an OOM kill): wait for it, so the next query is not lost."""
@@ -145,16 +145,16 @@ class Trino:
 
     def _call(self, url: str, method: str, data: bytes | None = None) -> dict:
         request = urllib.request.Request(url, data=data, headers=self._headers, method=method)
-        while True:
-            try:
-                with urllib.request.urlopen(request, timeout=120) as response:
-                    body = response.read()
-                    return json.loads(body) if body else {}
-            except urllib.error.HTTPError as exc:
-                # Trino's protocol: 502, 503 and 504 mean "ask again shortly".
-                if exc.code not in (502, 503, 504) or method != "GET":
-                    raise
-                time.sleep(0.1)
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                body = response.read()
+                return json.loads(body) if body else {}
+        except urllib.error.HTTPError as exc:
+            # Trino's protocol: 502, 503 and 504 mean "ask again shortly". `run` does, until its timeout.
+            if exc.code not in (502, 503, 504) or method != "GET":
+                raise
+            time.sleep(0.1)
+            return {"nextUri": url}
 
     def run(self, sql: str, timeout: float) -> dict:
         start = time.monotonic()

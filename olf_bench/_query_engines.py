@@ -244,7 +244,7 @@ class QueryPods:
                 break
             names = list(left)
             left = {name: left[name] for name in names[names.index(answers[-1]["name"]) + 1 :]}
-            if left and self._pod:
+            if self._pod:  # even with nothing left: the next load asks the same pod
                 self.delete(index)
                 self.start(index)
         return answers
@@ -341,10 +341,11 @@ def _measure(
                         )
                     )
                 ended = time.time()
-                load = summarize_answers([line for person in answers for line in person])
+                lines = [line for person in answers for line in person]
+                load = summarize_answers(lines)
                 load["wall_seconds"] = round(ended - begun, 3)
                 load["usage"] = usage.window(begun, ended)
-                load["different_answers"] = compare_answers(baseline, answers[0])
+                load["different_answers"] = compare_answers(baseline, lines)
                 detail["loads"][f"{kind}_{count}"] = load
                 used = load["usage"].get(asked.engine, {})
                 rows.append(
@@ -401,15 +402,15 @@ def compare_answers(baseline: dict[str, Any], answers: Sequence[Mapping[str, Any
         rows = sorted([_plain(value) for value in row] for row in line["rows"])
         if baseline.setdefault(line["name"], rows) != rows:
             differ.append(line["name"])
-    return differ
+    return list(dict.fromkeys(differ))
 
 
 def _plain(value: Any) -> str:
-    """A value both engines print alike: numbers to 8 digits, and midnight timestamps as their date."""
-    if isinstance(value, bool) or value is None:
+    """A value both engines print alike: counts exactly, other numbers to 8 digits, midnight timestamps as dates."""
+    if isinstance(value, int) or value is None:
         return str(value)
-    if isinstance(value, (int, float)):
-        return f"{float(value):.8g}"
+    if isinstance(value, float):
+        return f"{value:.8g}"
     text = str(value).replace("T", " ")
     for suffix in (" UTC", ".000000", ".000", " 00:00:00"):
         text = text.removesuffix(suffix)

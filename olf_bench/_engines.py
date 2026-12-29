@@ -10,6 +10,7 @@ The project is scenario H's Gold: one fact table over every Silver row, and four
 
 from __future__ import annotations
 
+import contextlib
 import subprocess
 import sys
 import time
@@ -18,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from olf.infra.e2e._shell import E2EConfig
+from olf.infra.e2e._shell import E2EConfig, E2EError
 from olf.infra.e2e._trino import _trino_service
 
 from olf_bench import _pipeline
@@ -158,6 +159,8 @@ def _build(
                 )
         finally:
             end = time.time()
+            with contextlib.suppress(BenchError, E2EError, subprocess.TimeoutExpired, ValueError):
+                pods.running()  # a kill after the last sample
             detail["usage"] = usage.window(start, end)
             detail["usage_errors"] = {"count": usage.errors, "last": usage.last_error}
             detail["oom_killed"] = sorted(pods.oom_killed.get(detail.get("run_id", ""), set()))
